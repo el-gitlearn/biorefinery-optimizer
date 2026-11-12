@@ -259,7 +259,7 @@ def style_fig(fig, height=360, margin=None):
         hoverlabel=dict(bgcolor="#FFFFFF", bordercolor=LINE, font_size=13, font_family="DM Sans, system-ui, sans-serif"),
         title_font=dict(family="Bricolage Grotesque, DM Sans, sans-serif", size=17, color=INK),
     )
-    fig.update_layout(dragmode="pan")
+    fig.update_layout(dragmode=False)
     fig.update_xaxes(fixedrange=True)
     fig.update_yaxes(fixedrange=True)
     try:
@@ -701,7 +701,9 @@ with tab2:
                                       mode="lines+markers", name="Best possible splits", line=dict(color=LEAF, width=3),
                                       marker=dict(size=9, color=LEAF),
                                       hovertemplate="Profit ₹%{x:,.1f} lakh<br>%{y:,.0f} t CO₂<extra></extra>"))
-            fig3.add_trace(go.Scatter(x=[chosen["profit"] / 1e5], y=[chosen["co2"] / 1000], mode="markers", name="Your choice",
+            fig3.add_trace(go.Scatter(x=[chosen["profit"] / 1e5], y=[chosen["co2"] / 1000], mode="markers+text", name="Your choice",
+                                      text=[f"{money(chosen['profit'])} · {chosen['co2'] / 1000:,.0f} t"], textposition="top center",
+                                      textfont=dict(size=13, color=INK), cliponaxis=False,
                                       marker=dict(size=18, color=STRAW, line=dict(color=INK, width=2)),
                                       hovertemplate="Profit ₹%{x:,.1f} lakh<br>%{y:,.0f} t CO₂<extra></extra>"))
             fig3.update_layout(title="Trade-off curve", xaxis_title="Profit (₹ lakh per year)",
