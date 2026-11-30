@@ -8,9 +8,9 @@ from scipy.optimize import linprog
 st.set_page_config(page_title="Biorefinery Pathway Optimizer", page_icon="🌾", layout="wide",
                    initial_sidebar_state="auto")
 
-# =====================================================================
-# DESIGN TOKENS
-# =====================================================================
+                                                                       
+               
+                                                                       
 INK, MUTED, CANVAS, LINE = "#14281D", "#5B6B60", "#F5F8F2", "#DCE5D6"
 LEAF, STRAW, TEAL, LOSS = "#1F6F4A", "#D9A21B", "#0E7C86", "#B5523B"
 PATH_COLOR = {
@@ -297,50 +297,59 @@ def out_amount(unit, amount):
 
 
 
-# =====================================================================
-# DATA LEGEND   [C] cited from a source   [D] derived from cited values
-#               [A] assumption (placeholder, replace with plant data when available)
-# All quantities are per tonne of DRY residue.
-# =====================================================================
+                                                                       
+                                                                       
+                                                                                    
+                                              
+                                                                       
 KCAL_PER_MJ = 238.85
 
 FEEDSTOCKS = {
     "Rice straw": dict(
-        hhv=14.6,          # [C] MJ/kg, range 14.08-15.09 (Springer rice straw chapter)
-        c_frac=0.38,       # [A] carbon fraction of dry straw
-        biochar_yield=0.38,   # [D] interpolated from 33.9-49.9 wt% (SBJChem 2018)
-        ret_c=0.45,        # [C] 45 % of straw carbon retained in biochar (Bioresour. Technol. 155, 2014)
-        etoh_l=143.0,      # [C/D] IOCL Panipat: 2.1 lakh t dry straw -> 3 crore L (ThePrint)
-        cbg_kg=105.0,      # [D] Sangrur plant: 33 t/day CBG from 1.1 lakh t straw/yr; 8-9 t straw per t CBG
-        power_capex_mw=7.44e7,   # [C] ₹per MW, rice-straw air-cooled (CERC proposal 2026)
+        hhv=14.6,                                                                      
+        c_frac=0.38,                                         
+        biochar_yield=0.38,                                                       
+        ret_c=0.45,                                                                                      
+        etoh_l=143.0,                                                                        
+        cbg_kg=105.0,                                                                                       
+        power_capex_mw=7.44e7,                                                            
     ),
     "Sugarcane bagasse": dict(
-        hhv=17.9,          # [C] MJ/kg dry (17.88 +/- 0.48)
-        c_frac=0.47,       # [C] ultimate analysis 46.8-48.0 % C
-        biochar_yield=0.25,   # [A] literature gives 16 % in a fast free-fall reactor
-        ret_c=0.35,        # [A]
-        etoh_l=174.0,      # [D] rice-straw yield scaled by carbohydrate fraction (0.51 vs 0.42 L/kg theoretical)
-        cbg_kg=None,       # no reliable data yet
-        power_capex_mw=6.38e7,   # [C] ₹per MW, biomass Rankine (lower end, CERC proposal 2026)
+        hhv=17.9,                                          
+        c_frac=0.47,                                            
+        biochar_yield=0.25,                                                          
+        ret_c=0.35,             
+        etoh_l=174.0,                                                                                            
+        cbg_kg=None,                             
+        power_capex_mw=6.38e7,                                                                 
+    ),
+    "Wheat straw": dict(
+        hhv=18.0,
+        c_frac=0.434,
+        biochar_yield=0.30,
+        ret_c=0.45,
+        etoh_l=143.0,
+        cbg_kg=None,
+        power_capex_mw=6.38e7,
     ),
 }
 
-# ---- constants -------------------------------------------------------
-GRID_EF = 0.727          # [C] kg CO2/kWh, CEA CO2 Baseline Database v20, FY2023-24 (RE-adjusted average)
-COAL_EF = 94.6           # [C] kg CO2/GJ, IPCC 2006 default (bituminous coal)
-CH4_CO2 = 2.75 * 0.95    # [D] kg CO2 per kg CBG (stoichiometry, CBG >= 95 % methane)
-ETOH_AVOIDED = 0.66 * 2.31   # [D] kg CO2 per L ethanol (0.66 L petrol-equivalent x 2.31 kg CO2/L)
-PELLET_BENCH = 2.27      # [C] ₹per 1000 kcal, MoP benchmark price, northern region, ex-GST
-SHR = 4000.0             # [C] kcal/kWh station heat rate, regulator norm
-AUX = 0.10               # [C] auxiliary consumption, regulator norm
-OM_POWER_MW = 5.47e6     # [C] ₹per MW per year, CERC 2024 O&M norm (FY2024-25)
-PLF = 0.80               # [C] plant load factor norm
-ETOH_PRICE = 66.61       # [C] ₹/L weighted average ex-mill price, ESY 2025-26 (range 57.97-71.86)
-CBG_PRICE = 54.0         # [C] ₹/kg SATAT price slab (minimum guaranteed 46 ₹/kg to 2029)
-POWER_TARIFF = 5.22      # [C] ₹/kWh, PSERC approved biomass plant tariff FY2025-26 (CERC generic proposals: 9.6-11.6)
+                                                                        
+GRID_EF = 0.727                                                                                          
+COAL_EF = 94.6                                                               
+CH4_CO2 = 2.75 * 0.95                                                                
+ETOH_AVOIDED = 0.66 * 2.31                                                                        
+PELLET_BENCH = 2.27                                                                        
+SHR = 4000.0                                                             
+AUX = 0.10                                                          
+OM_POWER_MW = 5.47e6                                                           
+PLF = 0.80                                           
+ETOH_PRICE = 66.61                                                                                
+CBG_PRICE = 54.0                                                                         
+POWER_TARIFF = 5.22                                                                                                   
 
 
-DISCOUNT_RATE, PROJECT_LIFE = 0.10, 20   # [A] used for the plant capital charge
+DISCOUNT_RATE, PROJECT_LIFE = 0.10, 20                                          
 
 
 def crf(rate, years):
@@ -350,49 +359,49 @@ def crf(rate, years):
 def build_pathways(feed):
     f = FEEDSTOCKS[feed]
     rows = []
-    hhv_kcal = f["hhv"] * KCAL_PER_MJ          # kcal per kg
+    hhv_kcal = f["hhv"] * KCAL_PER_MJ                       
 
-    # 1. Pelletization -------------------------------------------------
-    y = 0.90                                      # [D] 1.05-1.15 t feed per t pellet (PelletRates)
+                                                                        
+    y = 0.90                                                                                       
     rows.append(dict(
         Pathway="Pelletization", Goal="Heat / power", Product="Pellets", Unit="t", Yield=y,
-        Price=PELLET_BENCH * hhv_kcal,            # [C] benchmark ₹/1000 kcal x calorific value
-        Capex=1e7 / (6000 / y),                   # [C] ₹1 crore per tonne/hour plant (DownToEarth); 6000 h/yr [A]
-        Opex=1200.0,                              # [A] power 90-150 kWh/t pellet + labour + maintenance
-        Avoided=y * f["hhv"] * COAL_EF,           # [D] cross-check: NTPC reports 1,283 kg CO2 per t pellet
-        ProcEmis=y * 102,                         # [C] NTPC: 63-102 kg CO2 per t pellet (upper value)
+        Price=PELLET_BENCH * hhv_kcal,                                                         
+        Capex=1e7 / (6000 / y),                                                                                   
+        Opex=1200.0,                                                                                    
+        Avoided=y * f["hhv"] * COAL_EF,                                                                    
+        ProcEmis=y * 102,                                                                             
         Basis="Price = MoP benchmark ₹2.27 per 1000 kcal x calorific value. Capex ₹1 crore per t/h. "
               "Avoided CO2 = pellet energy x coal factor (NTPC reports 1,283 kg/t). Opex is an assumption."))
 
-    # 2. Combustion for power -------------------------------------------
-    gross = hhv_kcal * 1000 / SHR                 # kWh gross per tonne
+                                                                         
+    gross = hhv_kcal * 1000 / SHR                                      
     net = gross * (1 - AUX)
-    fuel_per_mw = 8760 * PLF * 1000 / gross       # tonnes of feed per MW per year
+    fuel_per_mw = 8760 * PLF * 1000 / gross                                       
     rows.append(dict(
         Pathway="Combustion for power", Goal="Heat / power", Product="Electricity", Unit="kWh", Yield=net,
         Price=POWER_TARIFF,
-        Capex=f["power_capex_mw"] / fuel_per_mw,  # [C] CERC capital cost norm
-        Opex=OM_POWER_MW / fuel_per_mw,           # [C] CERC O&M norm
-        Avoided=net * GRID_EF,                    # [C] CEA grid factor
-        ProcEmis=10.0,                            # [A] handling
+        Capex=f["power_capex_mw"] / fuel_per_mw,                              
+        Opex=OM_POWER_MW / fuel_per_mw,                              
+        Avoided=net * GRID_EF,                                         
+        ProcEmis=10.0,                                          
         Basis="Net kWh = calorific value / heat rate 4000 kcal/kWh x (1 - 10 % auxiliary). "
               "Capex and O&M from CERC norms. Tariff = Punjab regulator FY2025-26. Avoided CO2 = CEA grid factor."))
 
-    # 3. Anaerobic digestion -> CBG (rice straw only) ---------------------
+                                                                           
     if f["cbg_kg"]:
         cbg_t_per_day_feed = (1000 / f["cbg_kg"]) * 330
-        capex = 6.5e7 / cbg_t_per_day_feed        # [C] ₹6-7 crore per tonne/day CBG, paddy straw (CSE)
+        capex = 6.5e7 / cbg_t_per_day_feed                                                             
         rows.append(dict(
             Pathway="Anaerobic digestion (CBG)", Goal="Gaseous fuel", Product="CBG", Unit="kg", Yield=f["cbg_kg"],
-            Price=CBG_PRICE, Capex=capex, Opex=0.05 * capex,     # O&M 5 % of capex [A]
-            Coprod=1.75 * 1000 * 3.0 * 0.5,       # manure: 1.75 t/t straw [C], ₹3/kg [C], 50 % sold [A]
+            Price=CBG_PRICE, Capex=capex, Opex=0.05 * capex,                           
+            Coprod=1.75 * 1000 * 3.0 * 0.5,                                                             
             Avoided=f["cbg_kg"] * CH4_CO2,
-            ProcEmis=40.0,                        # [A]
+            ProcEmis=40.0,                             
             Basis="Yield from the Sangrur paddy-straw plant (about 100-110 kg CBG per t). Price = SATAT slab. "
                   "Capex ₹6.5 crore per t/day CBG. Manure (FOM) income: 1.75 t per t straw x ₹3/kg x 50 % sold (assumption)."))
 
-    # 4. Slow pyrolysis -> biochar ------------------------------------------
-    stored = f["c_frac"] * f["ret_c"] * 44 / 12 * 1000 * 0.80   # kg CO2e per t feed; 80 % permanence [A]
+                                                                             
+    stored = f["c_frac"] * f["ret_c"] * 44 / 12 * 1000 * 0.80                                            
     rows.append(dict(
         Pathway="Slow pyrolysis (biochar)", Goal="Soil / carbon storage", Product="Biochar", Unit="t",
         Yield=f["biochar_yield"], Price=12000.0, Capex=0.0, Opex=2500.0,
@@ -400,12 +409,12 @@ def build_pathways(feed):
         Basis="Yield from literature. Price: no reliable Indian market price (assumption). Cost about ₹2,500 per t "
               "residue (Vietnam study, low confidence). Stored carbon = C fraction x retained share x 80 % permanence."))
 
-    # 5. Cellulosic (2G) ethanol -----------------------------------------------
-    capex = 9e9 / 210000                          # [C] IOCL Panipat: over ₹900 crore, 2.1 lakh t/yr
+                                                                                
+    capex = 9e9 / 210000                                                                            
     rows.append(dict(
         Pathway="Cellulosic ethanol (2G)", Goal="Liquid fuel", Product="Ethanol", Unit="L", Yield=f["etoh_l"],
-        Price=ETOH_PRICE, Capex=capex, Opex=0.05 * capex,        # O&M 5 % of capex [A]; enzymes not included
-        Avoided=f["etoh_l"] * ETOH_AVOIDED, ProcEmis=150.0,      # [A]
+        Price=ETOH_PRICE, Capex=capex, Opex=0.05 * capex,                                                    
+        Avoided=f["etoh_l"] * ETOH_AVOIDED, ProcEmis=150.0,           
         Basis="Yield and capex from the IOCL Panipat 2G plant (over ₹900 crore, 2.1 lakh t straw -> 3 crore L). "
               "Price = weighted average ex-mill ethanol price ESY 2025-26. Enzyme and chemical costs not included."))
     out = pd.DataFrame(rows)
@@ -418,9 +427,9 @@ def build_pathways(feed):
 
 
 
-# =====================================================================
-# SIDEBAR  (inputs)
-# =====================================================================
+                                                                       
+                   
+                                                                       
 with st.sidebar:
     st.markdown('<div class="brand-row"><svg width="30" height="30" viewBox="0 0 32 32" fill="none" aria-hidden="true">'
                 '<rect width="32" height="32" rx="9" fill="#14281D"/>'
@@ -462,9 +471,9 @@ with st.sidebar:
             ox.append(st.number_input("Operating cost (₹ per t residue)", value=float(round(r["Opex"], 0)), key=f"{feed}{r['Pathway']}o"))
         base["Price"], base["Capex"], base["Opex"] = pr, cx, ox
 
-# =====================================================================
-# CALCULATIONS
-# =====================================================================
+                                                                       
+              
+                                                                       
 df = base.copy()
 df["Revenue (Rs/t)"] = df["Yield"] * df["Price"] + df["Coprod"]
 df["Capital charge (Rs/t)"] = df["Capex"] * crf(DISCOUNT_RATE, PROJECT_LIFE)
@@ -484,9 +493,9 @@ def norm(s):
     return pd.Series([1.0] * len(s)) if s.max() == s.min() else (s - s.min()) / (s.max() - s.min())
 
 
-# =====================================================================
-# HEADER
-# =====================================================================
+                                                                       
+        
+                                                                       
 st.markdown('<h1 class="page-title">Which route turns crop residue into the most value?</h1>'
             '<p class="page-sub">Compare conversion routes on profit and CO<sub>2</sub>, using Indian plant data and prices. '
             'Change the inputs on the left and everything updates.</p>', unsafe_allow_html=True)
@@ -505,7 +514,7 @@ df = df.sort_values("Score", ascending=False).reset_index(drop=True)
 df.insert(0, "Rank", range(1, len(df) + 1))
 best = df.iloc[0]
 
-# ---- hero -----------------------------------------------------------------
+                                                                             
 top_profit = df["Profit (Rs/t)"].idxmax()
 top_co2 = df["Net CO2 avoided (kg/t)"].idxmax()
 if len(df) == 1:
@@ -549,9 +558,9 @@ st.markdown(f"""
 
 tab1, tab2 = st.tabs(["Compare routes", "Optimize the mix"])
 
-# =====================================================================
-# TAB 1  Compare routes
-# =====================================================================
+                                                                       
+                       
+                                                                       
 with tab1:
     left, right = st.columns([5, 6], gap="large")
     with left:
@@ -596,7 +605,7 @@ with tab1:
         fig.update_xaxes(range=[co2_max * 1.3, 0], row=1, col=1)
         fig.update_xaxes(range=[pf_min * 2.3 if pf_min < 0 else 0, pf_max * 1.3], row=1, col=2)
         fig.update_xaxes(showticklabels=False)
-        fig.update_yaxes(side="right", row=1, col=1, tickfont=dict(size=13))   # route names sit in the gap between the panels
+        fig.update_yaxes(side="right", row=1, col=1, tickfont=dict(size=13))                                                  
         fig.update_layout(bargap=0.38)
         style_fig(fig, height=max(300, 70 * len(d) + 90), margin=dict(l=10, r=40, t=50, b=10))
         st.plotly_chart(fig, width="stretch", config=PLOT_CONFIG)
@@ -633,9 +642,9 @@ with tab1:
         st.dataframe(show, width="stretch", hide_index=True,
                      column_config={"Score": st.column_config.ProgressColumn("Score", min_value=0.0, max_value=1.0, format="%.2f")})
 
-# =====================================================================
-# TAB 2  Optimize the mix
-# =====================================================================
+                                                                       
+                         
+                                                                       
 def solve_lp(d, qty, cap, primary, co2_min=None, second=None):
     """Allocate residue tonnes x_i to pathways (linear program, SciPy HiGHS).
     primary / second: 'profit' or 'co2' (second is a tie-break)."""
@@ -644,9 +653,9 @@ def solve_lp(d, qty, cap, primary, co2_min=None, second=None):
     n = len(d)
     coef = {"profit": prof, "co2": co2}
     bounds = [(0, cap * qty)] * n
-    A, b = [np.ones(n)], [qty]                       # total residue <= available
+    A, b = [np.ones(n)], [qty]                                                   
     if co2_min is not None:
-        A.append(-co2)                               # CO2 avoided >= target
+        A.append(-co2)                                                      
         b.append(-co2_min)
 
     r = linprog(-coef[primary], A_ub=np.array(A), b_ub=np.array(b), bounds=bounds, method="highs")
@@ -654,7 +663,7 @@ def solve_lp(d, qty, cap, primary, co2_min=None, second=None):
         return None
     if second:
         best = -r.fun
-        A2 = A + [-coef[primary]]                    # keep the primary objective at its optimum
+        A2 = A + [-coef[primary]]                                                               
         b2 = b + [-(best - 1e-6 * max(1.0, abs(best)))]
         r2 = linprog(-coef[second], A_ub=np.array(A2), b_ub=np.array(b2), bounds=bounds, method="highs")
         if r2.success:
@@ -745,9 +754,9 @@ with tab2:
         st.dataframe(alloc, width="stretch", hide_index=True)
         st.download_button("Download this split (CSV)", alloc.to_csv(index=False), "residue_split.csv", "text/csv")
 
-# =====================================================================
-# BOTTOM OF PAGE  data, sources and method
-# =====================================================================
+                                                                       
+                                          
+                                                                       
 st.markdown('<div class="sec" style="margin-top:2.4rem">Behind the numbers</div>', unsafe_allow_html=True)
 with st.expander("Verified data and sources"):
     st.markdown("""
@@ -757,6 +766,12 @@ with st.expander("Verified data and sources"):
 |---|---|---|---|
 | Rice straw heating value | 14.6 MJ/kg dry | cited | Springer chapter on rice straw (range 14.08-15.09) |
 | Bagasse heating value | 17.9 MJ/kg dry | cited | Taylor & Francis bagasse entry (17.88 +/- 0.48) |
+| Wheat straw heating value | 18.0 MJ/kg dry (reported range 14.9-18.0) | cited | AURI 2005 via Ontario OMAFA; INL reference sample. Upper end of range, so pellet price and CO2 may be slightly optimistic |
+| Wheat straw carbon fraction | 43.4 % | cited | AURI 2005 (INL reference sample gives about 45 %) |
+| Wheat straw biochar yield, carbon retention | 30 %, 45 % | cited / derived | Yield: Aston/Greco range 27-35 % at about 500 C. Retention interpolated from char and feed carbon data |
+| Wheat straw 2G ethanol yield | 143 L/t dry straw | cited (transferred) | IOCL Panipat, the only operating Indian 2G plant (mainly paddy straw); no Indian wheat-straw plant yet. Cross-check: Clariant Podari (Romania, wheat straw) 50,000 t ethanol from about 250,000 t straw, about 250 L/t on an as-received basis |
+| Wheat straw CBG route | hidden | n/a | No Indian wheat-straw plant data found, so no figure is shown |
+| Wheat straw power plant capex | ₹6.38 crore/MW | cited | CERC order 5/SM/2024: Rankine cycle, fuels other than rice straw and juliflora, water-cooled condenser (₹685 lakh if air-cooled) |
 | Pellet price | ₹2.27 per 1000 kcal (about ₹7,900/t) | cited | Ministry of Power benchmark; NTPC paid about ₹7,000/t in 2020 |
 | Pellet plant capex | ₹1 crore per t/h | cited | Down To Earth (government scheme assumes ₹35 lakh) |
 | Pellet CO2 factors | 1,283 kg avoided, 63-102 kg process per t pellet | cited | NTPC presentation, 2024 |
