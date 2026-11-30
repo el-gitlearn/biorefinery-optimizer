@@ -332,6 +332,15 @@ FEEDSTOCKS = {
         cbg_kg=None,
         power_capex_mw=6.38e7,
     ),
+    "Maize stalk": dict(
+        hhv=16.8,
+        c_frac=0.429,
+        biochar_yield=0.292,
+        ret_c=0.439,
+        etoh_l=None,
+        cbg_kg=None,
+        power_capex_mw=6.38e7,
+    ),
 }
 
                                                                         
@@ -410,13 +419,14 @@ def build_pathways(feed):
               "residue (Vietnam study, low confidence). Stored carbon = C fraction x retained share x 80 % permanence."))
 
                                                                                 
-    capex = 9e9 / 210000                                                                            
-    rows.append(dict(
-        Pathway="Cellulosic ethanol (2G)", Goal="Liquid fuel", Product="Ethanol", Unit="L", Yield=f["etoh_l"],
-        Price=ETOH_PRICE, Capex=capex, Opex=0.05 * capex,                                                    
-        Avoided=f["etoh_l"] * ETOH_AVOIDED, ProcEmis=150.0,           
-        Basis="Yield and capex from the IOCL Panipat 2G plant (over ₹900 crore, 2.1 lakh t straw -> 3 crore L). "
-              "Price = weighted average ex-mill ethanol price ESY 2025-26. Enzyme and chemical costs not included."))
+    if f["etoh_l"]:
+        capex = 9e9 / 210000                                                                            
+        rows.append(dict(
+            Pathway="Cellulosic ethanol (2G)", Goal="Liquid fuel", Product="Ethanol", Unit="L", Yield=f["etoh_l"],
+            Price=ETOH_PRICE, Capex=capex, Opex=0.05 * capex,                                                    
+            Avoided=f["etoh_l"] * ETOH_AVOIDED, ProcEmis=150.0,           
+            Basis="Yield and capex from the IOCL Panipat 2G plant (over ₹900 crore, 2.1 lakh t straw -> 3 crore L). "
+                  "Price = weighted average ex-mill ethanol price ESY 2025-26. Enzyme and chemical costs not included."))
     out = pd.DataFrame(rows)
     if "Coprod" not in out:
         out["Coprod"] = 0.0
@@ -772,6 +782,12 @@ with st.expander("Verified data and sources"):
 | Wheat straw 2G ethanol yield | 143 L/t dry straw | cited (transferred) | IOCL Panipat, the only operating Indian 2G plant (mainly paddy straw); no Indian wheat-straw plant yet. Cross-check: Clariant Podari (Romania, wheat straw) 50,000 t ethanol from about 250,000 t straw, about 250 L/t on an as-received basis |
 | Wheat straw CBG route | hidden | n/a | No Indian wheat-straw plant data found, so no figure is shown |
 | Wheat straw power plant capex | ₹6.38 crore/MW | cited | CERC order 5/SM/2024: Rankine cycle, fuels other than rice straw and juliflora, water-cooled condenser (₹685 lakh if air-cooled) |
+| Maize stalk heating value | 16.8 MJ/kg dry (paper sample 18.18) | derived | USDA-ARS corn stover study: 16.54 above ear (22 samples), 16.87 below (76 samples), weighted by sample count. Another sample (PLOS ONE 2016) measured 18.18 |
+| Maize stalk carbon fraction | 42.9 % | derived | Same USDA-ARS study: 42.5 % above ear, 43.0 % below, weighted by sample count |
+| Maize stalk biochar yield | 29.2 % at 500 C | cited | Corn stover biochar, PLOS ONE 2016, Table 2 (other study: 28 %) |
+| Maize stalk biochar carbon retention | 43.9 % | derived | Yield 29.2 % x biochar carbon 64.5 % (same paper) / stover carbon 42.9 %. Stored carbon (yield x char carbon = 18.8 %) does not depend on the stover carbon value |
+| Maize stalk power plant capex | ₹6.38 crore/MW | cited | CERC order 5/SM/2024, same class as wheat straw |
+| Maize stalk ethanol and CBG routes | hidden | n/a | No plant-scale ethanol yield or Indian biogas plant data found for maize stalk |
 | Pellet price | ₹2.27 per 1000 kcal (about ₹7,900/t) | cited | Ministry of Power benchmark; NTPC paid about ₹7,000/t in 2020 |
 | Pellet plant capex | ₹1 crore per t/h | cited | Down To Earth (government scheme assumes ₹35 lakh) |
 | Pellet CO2 factors | 1,283 kg avoided, 63-102 kg process per t pellet | cited | NTPC presentation, 2024 |
