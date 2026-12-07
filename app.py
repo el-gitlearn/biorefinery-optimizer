@@ -307,7 +307,7 @@ KCAL_PER_MJ = 238.85
 FEEDSTOCKS = {
     "Rice straw": dict(
         hhv=14.6,                                                                      
-        c_frac=0.38,                                         
+        c_frac=0.392,
         biochar_yield=0.38,                                                       
         ret_c=0.45,                                                                                      
         etoh_l=143.0,                                                                        
@@ -316,18 +316,18 @@ FEEDSTOCKS = {
     ),
     "Sugarcane bagasse": dict(
         hhv=17.9,                                          
-        c_frac=0.47,                                            
+        c_frac=0.425,
         biochar_yield=0.25,                                                          
-        ret_c=0.35,             
-        etoh_l=174.0,                                                                                            
+        ret_c=0.441,
+        etoh_l=135.0,
         cbg_kg=None,                             
         power_capex_mw=6.38e7,                                                                 
     ),
     "Wheat straw": dict(
         hhv=18.0,
-        c_frac=0.434,
-        biochar_yield=0.30,
-        ret_c=0.45,
+        c_frac=0.406,
+        biochar_yield=0.323,
+        ret_c=0.528,
         etoh_l=143.0,
         cbg_kg=None,
         power_capex_mw=6.38e7,
@@ -341,10 +341,37 @@ FEEDSTOCKS = {
         cbg_kg=None,
         power_capex_mw=6.38e7,
     ),
+    "Cotton stalk": dict(
+        hhv=16.7,
+        c_frac=0.479,
+        biochar_yield=0.364,
+        ret_c=0.526,
+        etoh_l=None,
+        cbg_kg=None,
+        power_capex_mw=6.38e7,
+    ),
+    "Mustard stalk": dict(
+        hhv=16.9,
+        c_frac=0.385,
+        biochar_yield=0.310,
+        ret_c=0.506,
+        etoh_l=None,
+        cbg_kg=None,
+        power_capex_mw=6.38e7,
+    ),
+    "Arecanut husk": dict(
+        hhv=18.4,
+        c_frac=0.49,
+        biochar_yield=0.3412,
+        ret_c=0.412,
+        etoh_l=None,
+        cbg_kg=None,
+        power_capex_mw=6.38e7,
+    ),
 }
 
                                                                         
-GRID_EF = 0.727                                                                                          
+GRID_EF = 0.675
 COAL_EF = 94.6                                                               
 CH4_CO2 = 2.75 * 0.95                                                                
 ETOH_AVOIDED = 0.66 * 2.31                                                                        
@@ -511,7 +538,11 @@ st.markdown('<h1 class="page-title">Which route turns crop residue into the most
             'Change the inputs on the left and everything updates.</p>', unsafe_allow_html=True)
 
 if df.empty:
-    st.warning("Pick at least one goal in the sidebar to see results.")
+    if not goals:
+        st.warning("Pick at least one goal in the sidebar to see results.")
+    else:
+        st.warning(f"No route for {feed} matches the goals you ticked. Some routes are not shown for this residue "
+                   "because no verified plant data exists for it yet. Tick more goals to see the routes that are available.")
     st.stop()
 
 prio = "CO₂ first" if w < 35 else ("profit first" if w > 65 else "balanced")
@@ -714,7 +745,7 @@ with tab2:
             t = st.slider("Move along the trade-off curve", 0, 100, 50,
                           help="0 = maximum profit, 100 = maximum CO₂ avoided")
             eps_sel = co2_a + (co2_b - co2_a) * t / 100
-            chosen = solve_lp(df, qty, cap, "profit", co2_min=eps_sel - 1e-6)
+            chosen = solve_lp(df, qty, cap, "profit", co2_min=eps_sel - 1e-6) or a
             fig3 = go.Figure()
             fig3.add_trace(go.Scatter(x=[p["profit"] / 1e5 for p in pts], y=[p["co2"] / 1000 for p in pts],
                                       mode="lines+markers", name="Best possible splits", line=dict(color=LEAF, width=3),
@@ -776,10 +807,14 @@ with st.expander("Verified data and sources"):
 |---|---|---|---|
 | Rice straw heating value | 14.6 MJ/kg dry | cited | Springer chapter on rice straw (range 14.08-15.09) |
 | Bagasse heating value | 17.9 MJ/kg dry | cited | Taylor & Francis bagasse entry (17.88 +/- 0.48) |
+| Bagasse carbon fraction | 42.5 % | cited | Jamilatun et al. (2023), Int. J. Renewable Energy Research 13(2), Table 1, bagasse from PT Madukismo, Indonesia (a review gives up to 58 %) |
+| Bagasse biochar yield, biochar carbon | 25 %, 74.9 % at 500 C | cited | Vimal, Patel and Mohan (2019), RSC Advances 9:26338, Table 1, bagasse from Ghaziabad, India, slow pyrolysis 10 C/min, 30 min |
+| Bagasse biochar carbon retention | 44.1 % | derived | 25 % x 74.9 % / 42.5 % |
+| Bagasse 2G ethanol yield | 135 L/t dry bagasse | derived | Rice straw's 143 L/t (IOCL Panipat) scaled by the ICCT (2021) India yields, bagasse 0.36 vs rice straw 0.38 g/g. Replaces an earlier 174 L/t whose source could not be found |
 | Wheat straw heating value | 18.0 MJ/kg dry (reported range 14.9-18.0) | cited | AURI 2005 via Ontario OMAFA; INL reference sample. Upper end of range, so pellet price and CO2 may be slightly optimistic |
-| Wheat straw carbon fraction | 43.4 % | cited | AURI 2005 (INL reference sample gives about 45 %) |
-| Wheat straw biochar yield, carbon retention | 30 %, 45 % | cited / derived | Yield: Aston/Greco range 27-35 % at about 500 C. Retention interpolated from char and feed carbon data |
-| Wheat straw 2G ethanol yield | 143 L/t dry straw | cited (transferred) | IOCL Panipat, the only operating Indian 2G plant (mainly paddy straw); no Indian wheat-straw plant yet. Cross-check: Clariant Podari (Romania, wheat straw) 50,000 t ethanol from about 250,000 t straw, about 250 L/t on an as-received basis |
+| Wheat straw carbon fraction | 40.6 % | cited | Wei et al. (2017), BioResources 12(2):3316, wheat straw from Henan, China, Table 2 (AURI 2005 gives 43.4 %, INL about 45 %) |
+| Wheat straw biochar yield, carbon retention | 32.3 %, 52.8 % | cited / derived | Same paper, 500 C: yield 32.3 %, biochar carbon 66.4 %; retention = 32.3 % x 66.4 % / 40.6 %. Aston/Greco range 27-35 % agrees |
+| Wheat straw 2G ethanol yield | 143 L/t dry straw | cited (transferred) | IOCL Panipat, the only operating Indian 2G plant (mainly paddy straw); no Indian wheat-straw plant yet. Cross-check: Clariant Podari (Romania, wheat straw) 50,000 t ethanol from about 250,000 t straw, about 250 L/t on an as-received basis. ICCT (2021) India study has wheat straw about 10 % below rice (0.34 vs 0.38 g/g) |
 | Wheat straw CBG route | hidden | n/a | No Indian wheat-straw plant data found, so no figure is shown |
 | Wheat straw power plant capex | ₹6.38 crore/MW | cited | CERC order 5/SM/2024: Rankine cycle, fuels other than rice straw and juliflora, water-cooled condenser (₹685 lakh if air-cooled) |
 | Maize stalk heating value | 16.8 MJ/kg dry (paper sample 18.18) | derived | USDA-ARS corn stover study: 16.54 above ear (22 samples), 16.87 below (76 samples), weighted by sample count. Another sample (PLOS ONE 2016) measured 18.18 |
@@ -788,6 +823,24 @@ with st.expander("Verified data and sources"):
 | Maize stalk biochar carbon retention | 43.9 % | derived | Yield 29.2 % x biochar carbon 64.5 % (same paper) / stover carbon 42.9 %. Stored carbon (yield x char carbon = 18.8 %) does not depend on the stover carbon value |
 | Maize stalk power plant capex | ₹6.38 crore/MW | cited | CERC order 5/SM/2024, same class as wheat straw |
 | Maize stalk ethanol and CBG routes | hidden | n/a | No plant-scale ethanol yield or Indian biogas plant data found for maize stalk |
+| Cotton stalk heating value | 16.7 MJ/kg (4,000 kcal/kg) | cited | CIRCOT (Indian cotton research institute) briquetting presentation. Basis not stated. Other samples: 15.42 (Gujarat paper), 18.32 (Syria) |
+| Cotton stalk carbon fraction | 47.9 % | cited | Makavana, Sarsavadia and Chauhan (2020), Gujarat, Table 3 (shredded cotton stalk) |
+| Cotton stalk biochar yield | 36.4 % at 500 C, 60 min | cited | Same paper, Table 1 (dry ash-free basis) |
+| Cotton stalk biochar carbon retention | 52.6 % | derived | Yield 36.4 % x biochar carbon 69.21 % (same paper, Table 3, 500 C, 60 min) / stalk carbon 47.9 %. Longer holds (120-240 min) give 25.2-27.0 % stored carbon; the shortest is used |
+| Cotton stalk power plant capex | ₹6.38 crore/MW | cited | CERC order 5/SM/2024, same class as wheat straw |
+| Cotton stalk ethanol and CBG routes | hidden | n/a | No plant-scale ethanol yield or Indian biogas plant data found for cotton stalk |
+| Mustard stalk heating value | 16.9 MJ/kg dry | cited | Mustard stalk near Jaipur, torrefaction study, Materials Science for Energy Technologies (2021), Table 2: 16.92 MJ/kg dry, ash 4.41 % |
+| Mustard stalk carbon fraction | 38.5 % | cited | Bera, Purakayastha and Patra (2014), Clay Research 33(1), IARI field stalk: 38.49 % (the Jaipur sample had 44.2 %) |
+| Mustard stalk biochar yield | 31.0 % at 500 C | cited | Same paper (400 C: 34.2 %, 600 C: 28.6 %) |
+| Mustard stalk biochar carbon retention | 50.6 % | derived | Yield 31.03 % x biochar carbon 62.77 % / stalk carbon 38.49 %. The paper itself reports carbon recovery of about 50 % |
+| Mustard stalk power plant capex | ₹6.38 crore/MW | cited | CERC order 5/SM/2024, same class as wheat straw |
+| Mustard stalk ethanol and CBG routes | hidden | n/a | No plant-scale ethanol yield or Indian biogas plant data found for mustard stalk |
+| Arecanut husk heating value | 18.4 MJ/kg dry | cited | Areca nut husk from near Bangalore, Karnataka: Sci. Rep. 15 (2025), Table 3, 18.40 MJ/kg (second Bangalore study, ACS Omega 2024: 18.44 MJ/kg) |
+| Arecanut husk carbon fraction | 49 % | cited | Same Sci. Rep. paper, Table 3, dry basis (second study: 50.1 %) |
+| Arecanut husk biochar yield | 34.1 % at 600 C | cited | Same paper, Table 4 (this study has no 500 C run; 800 C gives 18.2 %). Heating 10 C/min, 45 min hold |
+| Arecanut husk biochar carbon retention | 41.2 % | derived | Yield 34.12 % x biochar carbon 59.12 % (same paper, Table 4, 600 C) / husk carbon 49 % |
+| Arecanut husk power plant capex | ₹6.38 crore/MW | cited | CERC order 5/SM/2024, same class as wheat straw |
+| Arecanut husk ethanol and CBG routes | hidden | n/a | No plant-scale ethanol yield or Indian biogas plant data found for arecanut husk |
 | Pellet price | ₹2.27 per 1000 kcal (about ₹7,900/t) | cited | Ministry of Power benchmark; NTPC paid about ₹7,000/t in 2020 |
 | Pellet plant capex | ₹1 crore per t/h | cited | Down To Earth (government scheme assumes ₹35 lakh) |
 | Pellet CO2 factors | 1,283 kg avoided, 63-102 kg process per t pellet | cited | NTPC presentation, 2024 |
@@ -795,7 +848,7 @@ with st.expander("Verified data and sources"):
 | Biomass power capex | ₹6.38-7.44 crore/MW | cited | CERC generic tariff proposal, 2026 |
 | Biomass O&M | ₹54.7 lakh/MW/yr | cited | CERC RE regulations 2024 |
 | Biomass power tariff | ₹5.22/kWh (CERC generic proposals ₹9.6-11.6) | cited | PSERC order FY2025-26; Powerline, Aug 2026 |
-| Grid emission factor | 0.727 t CO2/MWh | cited | CEA CO2 Baseline Database v20 |
+| Grid emission factor | 0.675 t CO2/MWh | cited | CEA CO2 Baseline Database v22.0 (Aug 2026): FY2025-26 weighted average incl. imports (0.727 was the FY2023-24 value) |
 | CBG yield | about 105 kg/t straw | derived | Sangrur plant: 33 t/day from 1.1 lakh t/yr (Mongabay, 2023) |
 | CBG price | ₹54/kg (minimum ₹46/kg to 2029) | cited | SATAT / IOCL slab (IEA Task 37 presentation) |
 | CBG plant capex | ₹6.5 crore per t/day | cited | CSE national blueprint (₹6-7 crore) |
@@ -803,13 +856,14 @@ with st.expander("Verified data and sources"):
 | 2G ethanol yield | 143 L/t dry straw | cited | ThePrint: 2.1 lakh t straw -> 3 crore L |
 | 2G plant capex | over ₹900 crore | cited | IOCL Panipat (PIB, ICIS) |
 | Ethanol price | ₹66.61/L | cited | Weighted average ex-mill price ESY 2025-26 (Lok Sabha reply) |
+| Rice straw carbon fraction | 39.2 % | cited | Wei et al. (2017), BioResources 12(2):3316, Table 2 (rice straw from Guangdong, China) |
 | Biochar yield, carbon retention | 38 %, 45 % | cited / derived | SBJChem 2018; Bioresource Technology 155 (2014) |
 | Biochar price and cost | ₹12,000/t, ₹2,500/t residue | **assumption** | No reliable Indian price found; cost from a Vietnam study |
 | Pellet operating cost, CBG/ethanol O&M | ₹1,200/t, 5 % of capex | **assumption** | To be replaced with plant data when available |
 | Capital charge on plant cost | 10 % discount rate over 20 years | **assumption** | Standard project-finance convention |
 | Delivered residue cost | ₹3,000/t | cited | Verbio (Mongabay); IOCL pays ₹1,800/t at depot |
 
-**Cross-checks:** the model's rice-straw ethanol yield reproduces IOCL Panipat, and the biogas lab range (92-280 L CH4/kg VS) gives about 118 kg CH4/t, consistent with the 105 kg CBG/t seen at Sangrur.
+**Cross-checks:** the model's rice-straw ethanol yield reproduces IOCL Panipat, and the biogas lab range (92-280 L CH4/kg VS) gives about 118 kg CH4/t, consistent with the 105 kg CBG/t seen at Sangrur. ICCT (2021) puts the full cost of 2G ethanol at ₹80-93/L for rice straw, wheat straw and bagasse, above the ₹66.61/L price, so the ethanol profits shown here (especially bagasse) are probably too high: enzymes and chemicals are not included.
 
 **Not yet included:** open-burning baseline (about 1,168 kg CO2 per t straw burnt; Smith et al.), enzyme costs, subsidies (for example capital grants for pellet plants and CBG plants).
 """)
