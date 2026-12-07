@@ -1,3 +1,4 @@
+import re as _re
 import numpy as np
 import pandas as pd
 import plotly.graph_objects as go
@@ -368,9 +369,53 @@ FEEDSTOCKS = {
         cbg_kg=None,
         power_capex_mw=6.38e7,
     ),
+    "Groundnut shell": dict(
+        hhv=20.5,
+        c_frac=0.507,
+        biochar_yield=0.2913,
+        ret_c=0.470,
+        etoh_l=None,
+        cbg_kg=None,
+        power_capex_mw=6.38e7,
+    ),
+    "Coconut shell": dict(
+        hhv=20.6,
+        c_frac=0.459,
+        biochar_yield=0.305,
+        ret_c=0.503,
+        etoh_l=None,
+        cbg_kg=None,
+        power_capex_mw=6.38e7,
+    ),
+    "Cashew nut shell": dict(
+        hhv=20.86,
+        c_frac=0.519,
+        biochar_yield=0.27,
+        ret_c=0.418,
+        etoh_l=None,
+        cbg_kg=None,
+        power_capex_mw=6.38e7,
+    ),
+    "Pine needles": dict(
+        hhv=15.61,
+        c_frac=0.439,
+        biochar_yield=0.30,
+        ret_c=0.534,
+        etoh_l=None,
+        cbg_kg=None,
+        power_capex_mw=6.38e7,
+    ),
 }
 
                                                                         
+CROP_NOTES = {
+    "Arecanut husk": "Biochar values are for 600 C, because the source study did not run 500 C.",
+    "Groundnut shell": "Biochar yield and biochar carbon come from two different studies at 500 C. Check the delivered cost: shells may sell for more than the default.",
+    "Coconut shell": "Several values are averages of 2-3 studies (see the sources table). Shell is a traded commodity, so check the delivered cost: it may be well above the default.",
+    "Cashew nut shell": "From one Indian study. The biochar yield is 27 % plus or minus 5. Shell is used as industrial fuel, so check the delivered cost.",
+    "Pine needles": "A forest residue, not a crop residue. From one Indian study; the biochar yield is 30 % plus or minus 5.",
+}
+
 GRID_EF = 0.675
 COAL_EF = 94.6                                                               
 CH4_CO2 = 2.75 * 0.95                                                                
@@ -476,7 +521,9 @@ with st.sidebar:
                 '<div class="brand-sub">Choose a residue and your goals. Results update as you change anything.</div>',
                 unsafe_allow_html=True)
     st.markdown('<div class="sb-h">Your residue</div>', unsafe_allow_html=True)
-    feed = st.selectbox("Crop residue", list(FEEDSTOCKS.keys()))
+    feed = st.selectbox("Residue", list(FEEDSTOCKS.keys()))
+    if feed in CROP_NOTES:
+        st.caption(CROP_NOTES[feed])
     qty = st.number_input("Quantity (tonnes dry residue per year)", min_value=1.0, value=1000.0, step=100.0)
     feed_cost = st.number_input("Delivered residue cost (₹ per tonne)", min_value=0.0, value=3000.0, step=100.0,
                                 help="What you pay to get the residue to your plant. About ₹3,000/t in one biogas company example (Verbio, via Mongabay). "
@@ -520,9 +567,11 @@ pre_tax = (df["Revenue (Rs/t)"] - df["Capital charge (Rs/t)"] - df["Opex"] - fee
            - df["Transport (Rs/t)"] - df["Other expenses (Rs/t)"])
 df["Tax (Rs/t)"] = pre_tax.clip(lower=0) * tax / 100
 df["Profit (Rs/t)"] = pre_tax - df["Tax (Rs/t)"]
+df["Break-even residue price (Rs/t)"] = pre_tax + feed_cost
 df["Net CO2 avoided (kg/t)"] = df["Avoided"] - df["ProcEmis"]
 df["Total profit (Rs lakh/yr)"] = df["Profit (Rs/t)"] * qty / 1e5
 df["Total CO2 avoided (t/yr)"] = df["Net CO2 avoided (kg/t)"] * qty / 1000
+df_all = df.copy()
 df = df[df["Goal"].isin(goals)].reset_index(drop=True)
 
 
@@ -597,7 +646,7 @@ st.markdown(f"""
 </div>
 """, unsafe_allow_html=True)
 
-tab1, tab2 = st.tabs(["Compare routes", "Optimize the mix"])
+tab1, tab2, tab3, tab4 = st.tabs(["Compare routes", "Optimize the mix", "Who buys it", "Ask the assistant"])
 
                                                                        
                        
@@ -800,11 +849,14 @@ with tab2:
                                                                        
 st.markdown('<div class="sec" style="margin-top:2.4rem">Behind the numbers</div>', unsafe_allow_html=True)
 with st.expander("Verified data and sources"):
-    st.markdown("""
-**Status key:** cited = taken from a source, derived = calculated from cited values, assumption = placeholder.
-
-| Parameter | Value used | Status | Source |
-|---|---|---|---|
+    _crop = feed
+    _fs = FEEDSTOCKS[_crop]
+    st.markdown(f"Showing the sources for **{_crop}** and the inputs shared by every crop. Change the crop in the sidebar to see another crop.")
+    st.markdown("**Status key:** cited = taken from a source, derived = calculated from cited values, assumption = placeholder.")
+    _OWNER = {"Rice straw": "Rice straw", "Bagasse": "Sugarcane bagasse", "Wheat straw": "Wheat straw", "Maize stalk": "Maize stalk",
+              "Cotton stalk": "Cotton stalk", "Mustard stalk": "Mustard stalk", "Arecanut husk": "Arecanut husk", "Groundnut shell": "Groundnut shell",
+              "Coconut shell": "Coconut shell", "Cashew nut shell": "Cashew nut shell", "Pine needles": "Pine needles"}
+    _ROWS = """
 | Rice straw heating value | 14.6 MJ/kg dry | cited | Springer chapter on rice straw (range 14.08-15.09) |
 | Bagasse heating value | 17.9 MJ/kg dry | cited | Taylor & Francis bagasse entry (17.88 +/- 0.48) |
 | Bagasse carbon fraction | 42.5 % | cited | Jamilatun et al. (2023), Int. J. Renewable Energy Research 13(2), Table 1, bagasse from PT Madukismo, Indonesia (a review gives up to 58 %) |
@@ -841,6 +893,30 @@ with st.expander("Verified data and sources"):
 | Arecanut husk biochar carbon retention | 41.2 % | derived | Yield 34.12 % x biochar carbon 59.12 % (same paper, Table 4, 600 C) / husk carbon 49 % |
 | Arecanut husk power plant capex | ₹6.38 crore/MW | cited | CERC order 5/SM/2024, same class as wheat straw |
 | Arecanut husk ethanol and CBG routes | hidden | n/a | No plant-scale ethanol yield or Indian biogas plant data found for arecanut husk |
+| Groundnut shell heating value | 20.5 MJ/kg dry | cited | Two sources agree: USDA-ARS manuscript Man895 (2012), Table 7, peanut hull 20.5 MJ/kg dry; Anand Agricultural University, Gujarat (Current World Environment 10(1):263-269), Table 1, groundnut shell 4,898 kcal/kg = 20.5 MJ/kg, dry basis |
+| Groundnut shell carbon fraction | 50.7 % | cited | USDA-ARS Man895, Table 2, peanut hull, dry (a Henan, China shell gave 44.86 %, Carbon Research 2023, Table 1) |
+| Groundnut shell biochar yield | 29.1 % at 500 C | cited | ICRISAT Patancheru, India, Frontiers in Sustainability 2024 (doi 10.3389/frsus.2024.1417207): conversion efficiency at 500 C, 60 min, kiln |
+| Groundnut shell biochar carbon retention | 47.0 % | derived | Yield 29.13 % x biochar carbon 81.8 % (USDA-ARS Man895, Table 2, peanut hull biochar at 500 C, 1-2 h) / shell carbon 50.7 %. Stored carbon 23.8 % of dry shell; yield x the ICRISAT SEM-EDX surface carbon (78.9 %) gives 23.0 %, a close cross-check |
+| Groundnut shell power plant capex | ₹6.38 crore/MW | cited | CERC order 5/SM/2024, same class as wheat straw |
+| Groundnut shell ethanol and CBG routes | hidden | n/a | No plant-scale ethanol yield or Indian biogas plant data found for groundnut shell |
+| Coconut shell heating value | 20.6 MJ/kg dry | derived | Mean of 20.92 (Pingtung, Taiwan; Materials 2024, 17(12):3030, Table 1) and 20.30 (Perak, Malaysia; core.ac.uk/download/511436099.pdf, Table 1). A Bangladesh study gives 9.62 MJ/kg with 39 % carbon (Energies 2020, 13(8):1970); that does not fit its own carbon value and is not used |
+| Coconut shell carbon fraction | 45.9 % | derived | Mean of 50.92 % (Taiwan, Table 1), 46.90 % (Coimbatore, India; masujournal.org/store_file/archive/105-10-12-607-610.pdf, Table 1) and 40.00 % (Malaysia, Table 1). Wide spread, but only the product with biochar yield and carbon matters for CO2 |
+| Coconut shell biochar yield | 30.5 % at 500 C | derived | Mean of 32.34 % (Taiwan, Table 2, no hold) and 28.6 % (Malaysia, Table 2: 28.6 g from 100 g feed, 60 min). The Coimbatore study gives only a 25.6-35.5 % range over 400-800 C |
+| Coconut shell biochar carbon retention | 50.3 % | derived | Yield 30.5 % x biochar carbon 75.7 % (mean of 69.15 %, Coimbatore Table 1, and 82.3 %, Malaysia Table 2, both at 500 C) / shell carbon 45.9 %. Stored carbon 23.1 % of dry shell; the individual study combinations give 22.4-26.6 % |
+| Coconut shell power plant capex | ₹6.38 crore/MW | cited | CERC order 5/SM/2024, same class as wheat straw |
+| Coconut shell ethanol and CBG routes | hidden | n/a | No plant-scale ethanol yield or Indian biogas plant data found for coconut shell |
+| Cashew nut shell heating value | 20.86 MJ/kg dry | cited | Cashew shells from Mumbai, RSC Advances 2026 (doi 10.1039/d5ra08244g), Table 2, dry basis. A study from Cote d'Ivoire reports 24.12 MJ/kg (AIMS Energy 2024), so shells vary |
+| Cashew nut shell carbon fraction | 51.9 % | cited | Same RSC Advances paper, Table 2, dry basis (Cote d'Ivoire sample: 61.85 %) |
+| Cashew nut shell biochar yield | 27 % (plus or minus 5) at 500 C | cited | Same paper, Fig. 5 text: rotary kiln, 500 C, 120 min, 5 kg feed |
+| Cashew nut shell biochar carbon retention | 41.8 % | derived | Yield 27 % x biochar carbon 80.42 % (same paper, Table 3, 500 C) / shell carbon 51.9 %. Stored carbon 21.7 % of dry shell (17.7-25.8 % across the yield uncertainty) |
+| Cashew nut shell power plant capex | ₹6.38 crore/MW | cited | CERC order 5/SM/2024, same class as wheat straw |
+| Cashew nut shell ethanol and CBG routes | hidden | n/a | No plant-scale ethanol yield or Indian biogas plant data found for cashew nut shell |
+| Pine needles heating value | 15.61 MJ/kg dry | cited | Pine needles from Uttarakhand, RSC Advances 2026 (doi 10.1039/d5ra08244g), Table 2, dry basis. A forest residue, not a crop residue |
+| Pine needles carbon fraction | 43.9 % | cited | Same paper, Table 2, dry basis |
+| Pine needles biochar yield | 30 % (plus or minus 5) at 500 C | cited | Same paper, Fig. 5 text: rotary kiln, 500 C, 120 min, 5 kg feed |
+| Pine needles biochar carbon retention | 53.4 % | derived | Yield 30 % x biochar carbon 78.16 % (same paper, Table 3, 500 C) / needle carbon 43.9 %. Stored carbon 23.4 % of dry needles |
+| Pine needles power plant capex | ₹6.38 crore/MW | cited | CERC order 5/SM/2024, same class as wheat straw |
+| Pine needles ethanol and CBG routes | hidden | n/a | No plant-scale ethanol yield or Indian biogas plant data found for pine needles |
 | Pellet price | ₹2.27 per 1000 kcal (about ₹7,900/t) | cited | Ministry of Power benchmark; NTPC paid about ₹7,000/t in 2020 |
 | Pellet plant capex | ₹1 crore per t/h | cited | Down To Earth (government scheme assumes ₹35 lakh) |
 | Pellet CO2 factors | 1,283 kg avoided, 63-102 kg process per t pellet | cited | NTPC presentation, 2024 |
@@ -853,26 +929,321 @@ with st.expander("Verified data and sources"):
 | CBG price | ₹54/kg (minimum ₹46/kg to 2029) | cited | SATAT / IOCL slab (IEA Task 37 presentation) |
 | CBG plant capex | ₹6.5 crore per t/day | cited | CSE national blueprint (₹6-7 crore) |
 | Biogas manure (FOM) | 1.75 t per t straw at ₹3/kg, 50 % assumed sold | cited / **assumption** | Mongabay (2023); CSE blueprint |
-| 2G ethanol yield | 143 L/t dry straw | cited | ThePrint: 2.1 lakh t straw -> 3 crore L |
+| Rice straw 2G ethanol yield | 143 L/t dry straw | cited | ThePrint: 2.1 lakh t straw -> 3 crore L |
 | 2G plant capex | over ₹900 crore | cited | IOCL Panipat (PIB, ICIS) |
 | Ethanol price | ₹66.61/L | cited | Weighted average ex-mill price ESY 2025-26 (Lok Sabha reply) |
 | Rice straw carbon fraction | 39.2 % | cited | Wei et al. (2017), BioResources 12(2):3316, Table 2 (rice straw from Guangdong, China) |
-| Biochar yield, carbon retention | 38 %, 45 % | cited / derived | SBJChem 2018; Bioresource Technology 155 (2014) |
+| Rice straw biochar yield, carbon retention | 38 %, 45 % | cited / derived | SBJChem 2018; Bioresource Technology 155 (2014) |
 | Biochar price and cost | ₹12,000/t, ₹2,500/t residue | **assumption** | No reliable Indian price found; cost from a Vietnam study |
 | Pellet operating cost, CBG/ethanol O&M | ₹1,200/t, 5 % of capex | **assumption** | To be replaced with plant data when available |
 | Capital charge on plant cost | 10 % discount rate over 20 years | **assumption** | Standard project-finance convention |
 | Delivered residue cost | ₹3,000/t | cited | Verbio (Mongabay); IOCL pays ₹1,800/t at depot |
+"""
+    def _crop_owner(name):
+        return next((v for k, v in _OWNER.items() if name.startswith(k)), None)
 
-**Cross-checks:** the model's rice-straw ethanol yield reproduces IOCL Panipat, and the biogas lab range (92-280 L CH4/kg VS) gives about 118 kg CH4/t, consistent with the 105 kg CBG/t seen at Sangrur. ICCT (2021) puts the full cost of 2G ethanol at ₹80-93/L for rice straw, wheat straw and bagasse, above the ₹66.61/L price, so the ethanol profits shown here (especially bagasse) are probably too high: enzymes and chemicals are not included.
+    def _visible_rows(crop):
+        fs = FEEDSTOCKS[crop]
+        keep = []
+        for line in _ROWS.strip().split("\n"):
+            name = line.split("|")[1].strip()
+            own = _crop_owner(name)
+            if own is not None and own != crop:
+                continue
+            if own is None and (name.startswith("CBG") or name.startswith("Biogas")) and not fs["cbg_kg"]:
+                continue
+            if own is None and (name.startswith("2G") or name.startswith("Ethanol")) and not fs["etoh_l"]:
+                continue
+            keep.append(line)
+        return keep
 
-**Not yet included:** open-burning baseline (about 1,168 kg CO2 per t straw burnt; Smith et al.), enzyme costs, subsidies (for example capital grants for pellet plants and CBG plants).
-""")
+    st.markdown("\n".join(["| Parameter | Value used | Status | Source |", "|---|---|---|---|"] + _visible_rows(_crop)))
+    if _crop == "Rice straw":
+        st.markdown("""**Cross-checks:** the model's rice-straw ethanol yield reproduces IOCL Panipat, and the biogas lab range (92-280 L CH4/kg VS) gives about 118 kg CH4/t, consistent with the 105 kg CBG/t seen at Sangrur.""")
+    if _fs["etoh_l"]:
+        st.markdown("""**Ethanol check:** ICCT (2021) puts the full cost of 2G ethanol at ₹80-93/L for rice straw, wheat straw and bagasse, above the ₹66.61/L price, so the ethanol profits shown here (especially bagasse) are probably too high: enzymes and chemicals are not included.""")
+    st.markdown("""**Not yet included:** open-burning baseline (about 1,168 kg CO2 per t straw burnt; Smith et al.), enzyme costs, subsidies (for example capital grants for pellet plants and CBG plants).""")
 
 with st.expander("How each pathway was calculated"):
     for _, r in df.sort_values("Pathway").iterrows():
         st.markdown(f"**{r['Pathway']}.** {r['Basis']}")
     st.markdown("**Profit** = product sales - plant capital charge - operating cost - residue cost - transport charges (entered by you) - "
                 "your other expenses - tax. Tax is charged only on positive profit.")
+
+# ------------------------------------------------------------------
+# Tabs 3 and 4: who buys the residue, and a question-and-answer assistant
+# ------------------------------------------------------------------
+def _rs(v):
+    return ("-" if v < 0 else "") + "₹" + f"{abs(v):,.0f}"
+
+
+with tab3:
+    st.markdown("#### Who is this tool for?")
+    st.markdown(
+        "- **Farmer groups and FPOs** deciding what to do with residue instead of burning it.\n"
+        "- **Aggregators and small entrepreneurs** planning a pellet, biogas or biochar unit.\n"
+        "- **Students, planners and policy teams** comparing conversion routes with published data.\n\n"
+        "**What it does:** for each crop residue it shows, per tonne, the profit and the net CO₂ avoided on each route, "
+        "and the optimizer splits the residue between routes to trade profit against CO₂. Every number has a visible source.\n\n"
+        "**How a farmer can use it:** the last column below is the most a plant could pay per tonne of residue and still break even "
+        "under the published plant data. It is an upper limit from the model, not an offer, but it helps a farmer judge whether a price he is offered is reasonable.")
+    _be = df_all[["Pathway", "Break-even residue price (Rs/t)"]].copy()
+    _be["Most a plant could pay you (₹ per tonne, before your transport)"] = _be["Break-even residue price (Rs/t)"].round(0)
+    st.dataframe(_be[["Pathway", "Most a plant could pay you (₹ per tonne, before your transport)"]], hide_index=True, width="stretch")
+    st.caption(f"For {feed}, using the plant costs and prices in the sidebar. A negative number means the route loses money even if the residue were free.")
+
+    st.markdown("#### Who takes the residue?")
+    st.markdown(
+        "| Route | Who buys | What is confirmed |\n|---|---|---|\n"
+        "| Pellets | Coal power plants (GENCOs) | Ministry of Power policy (reported 13 Nov 2025): every coal-based thermal plant must co-fire 5 % biomass pellets. "
+        "Plants in the NCR and nearby must also co-fire 2 % torrefied MSW charcoal, and 50 % of their biomass there must be local paddy straw. "
+        "Pellets are bought through tenders and the GeM portal. The policy does **not** guarantee that all pellets are bought. |\n"
+        "| Combustion for power | Biomass power plants | SAEL's 18 MW plant in Punjab buys straw through local collectors, about 2 million tonnes this year (ThePrint, 26 Nov 2026). |\n"
+        "| Biogas (CBG) | CBG plants, which sell gas to oil companies under SATAT | Price slab ₹54/kg, minimum ₹46/kg to 2029. The Sangrur plant runs on paddy straw (Mongabay, 2023). |\n"
+        "| 2G ethanol | Ethanol plants such as IOCL Panipat | IOCL pays about ₹1,800 per tonne at its depot (ThePrint). |\n"
+        "| Biochar | No established Indian market found | The ₹12,000/t price in this tool is an assumption. |\n")
+    st.markdown("#### How does a farmer reach a buyer?")
+    st.markdown(
+        "Steps from the Government of India's SAMARTH Mission FAQ:\n"
+        "1. **Keep fodder first.** Sell only the surplus after your livestock needs are met.\n"
+        "2. **Sell through a biomass aggregator, a digital e-market platform, or directly to a pellet manufacturer.** "
+        "Aggregators usually collect the residue from the field and deliver it in bales to the pellet maker.\n"
+        "3. **Machinery:** find a nearby Custom Hiring Centre through the FARMS app of the Ministry of Agriculture, or ask your KVK or district agriculture department.\n"
+        "4. **Contact the SAMARTH Mission:** md-biomass-power@gov.in, 0120-2356584 or 0120-2356577.\n"
+        "5. **Know the pellet specification** if you make pellets: agro-residue base (no wood), moisture 14 % or less, fines 5 % or less, "
+        "gross calorific value 2,800-4,000 kcal/kg for non-torrefied pellets.\n\n"
+        "**Example marketplace:** BioFuelCircle describes itself as a digital marketplace for biomass in India and says it works with more than 6,500 farmers "
+        "in Maharashtra, Gujarat, Uttar Pradesh and Tamil Nadu. This is the company's own claim and has not been independently checked here.\n\n"
+        "**What this website does not do:** it does not match you with a buyer. It tells you what a tonne can be worth, so you can talk to buyers with a number.")
+    st.caption("Sources: Power Line, 13 Nov 2025 (Ministry of Power co-firing policy); SAMARTH Mission FAQ, samarth.powermin.gov.in; "
+               "ThePrint, 26 Nov 2026; Mongabay India, 2023; IEA Bioenergy Task 37 (SATAT slab); BioFuelCircle article, BIS Infotech.")
+
+
+_NOT_ADDED = ["jute", "sorghum", "jowar", "millet", "bajra", "banana", "soybean", "pigeon", "rice husk", "coffee", "sugarcane trash", "castor", "sunflower"]
+_STOP_WORDS = {"straw", "stalk", "husk", "shell", "trash", "residue", "nut"}
+_EXTRA_ALIAS = {"Rice straw": ["paddy", "parali"], "Maize stalk": ["corn", "stover"],
+                "Arecanut husk": ["areca", "supari"], "Groundnut shell": ["peanut", "groundnut"], "Pine needles": ["pine needle", "pine"], "Sugarcane bagasse": ["sugarcane", "sugar cane"]}
+_ROUTE_WORDS = [("Pelletization", ["pellet"]),
+                ("Combustion for power", ["combustion", "electricity", "power", "burn"]),
+                ("Anaerobic digestion (CBG)", ["cbg", "biogas", "digest", "bio cng", "compressed"]),
+                ("Slow pyrolysis (biochar)", ["biochar", "pyrolysis"]),
+                ("Cellulosic ethanol (2G)", ["ethanol", "2g", "cellulosic"])]
+_ROUTE_CAVEAT = {
+    "Slow pyrolysis (biochar)": "The biochar price (₹12,000/t) and processing cost are assumptions, because no reliable Indian market price was found, so treat this result as the least certain.",
+    "Cellulosic ethanol (2G)": "Enzyme and chemical costs are not included, and the ICCT 2021 study puts the full cost above the ethanol price, so this profit is probably too high.",
+    "Pelletization": "The pellet operating cost (₹1,200/t) is an assumption.",
+    "Anaerobic digestion (CBG)": "The share of manure (FOM) that is sold (50 %) is an assumption.",
+    "Combustion for power": "The tariff (₹5.22/kWh) is from one Punjab plant order, and CERC proposals are much higher, so this is on the cautious side."}
+
+
+def _crop_in(q):
+    for name in FEEDSTOCKS:
+        words = [x for x in name.lower().split() if x not in _STOP_WORDS] + _EXTRA_ALIAS.get(name, []) + [name.lower()]
+        if any(_re.search(r"\b" + _re.escape(x) + r"\b", q) for x in words):
+            return name
+    return None
+
+
+def _param_in(q):
+    table = [("biochar yield", ["biochar yield", "char yield"]),
+             ("carbon retention", ["retention", "retained"]),
+             ("stored carbon", ["stored carbon", "carbon stored", "carbon storage"]),
+             ("carbon fraction", ["carbon fraction", "carbon content", "carbon percentage"]),
+             ("heating value", ["heating value", "calorific", "hhv", "energy content", "energy value", "kcal"]),
+             ("ethanol yield", ["ethanol yield", "litres of ethanol", "liters of ethanol"]),
+             ("cbg yield", ["cbg yield", "biogas yield"])]
+    for key, words in table:
+        if any(wd in q for wd in words):
+            return key
+    return None
+
+
+def _param_value(f, key):
+    if key == "heating value":
+        return f"{f['hhv']} MJ/kg dry ({f['hhv'] * KCAL_PER_MJ:,.0f} kcal/kg)"
+    if key == "carbon fraction":
+        return f"{f['c_frac'] * 100:.1f} % of dry mass"
+    if key == "biochar yield":
+        return f"{f['biochar_yield'] * 100:.1f} % of dry residue mass"
+    if key == "carbon retention":
+        return f"{f['ret_c'] * 100:.1f} % of the residue's carbon stays in the biochar"
+    if key == "stored carbon":
+        return f"{f['c_frac'] * f['ret_c'] * 100:.1f} % of dry residue mass ends up as carbon in the biochar"
+    if key == "ethanol yield":
+        return f"{f['etoh_l']:g} L per tonne dry residue" if f["etoh_l"] else None
+    if key == "cbg yield":
+        return f"{f['cbg_kg']:g} kg per tonne dry residue" if f["cbg_kg"] else None
+    return None
+
+
+def _param_sup(f, key):
+    if key == "stored carbon":
+        return f["c_frac"] * f["ret_c"]
+    return {"heating value": f["hhv"], "carbon fraction": f["c_frac"], "biochar yield": f["biochar_yield"],
+            "carbon retention": f["ret_c"]}.get(key)
+
+
+def _sources_for(crop, key):
+    words = {"heating value": ["heating value"], "carbon fraction": ["carbon fraction"],
+             "biochar yield": ["biochar yield"], "carbon retention": ["retention", "biochar yield"],
+             "stored carbon": ["retention", "biochar yield"], "ethanol yield": ["ethanol"], "cbg yield": ["cbg yield"]}[key]
+    out = []
+    for line in _visible_rows(crop):
+        cells = [c.strip() for c in line.strip().strip("|").split("|")]
+        if len(cells) >= 4 and any(wd in cells[0].lower() for wd in words):
+            out.append(f"- {cells[0]}: {cells[1]} ({cells[2]}). {cells[3]}")
+    return out
+
+
+def assistant_reply(question):
+    q = " " + _re.sub(r"[^a-z0-9₹%. ]", " ", question.lower()) + " "
+    q = _re.sub(r"\s+", " ", q)
+    crop = _crop_in(q)
+    sel = feed
+    hit = lambda *ws: any(wd in q for wd in ws)
+
+    if hit(" thank"):
+        return "You're welcome. Ask me anything else about the crops, routes or sources."
+    if hit("who uses", "who can use", "who is this for", "who will use", "intended user", "target user", "users of"):
+        return ("This tool is for **farmer groups and FPOs**, **aggregators and small entrepreneurs** planning a pellet, biogas or biochar unit, "
+                "and **students and planners** comparing routes. It shows profit and CO₂ per tonne for each route, with the source for every number.")
+    if hit("where can i sell", "who buys", "who will buy", "who takes", "who will take", "who is going to take", "buyer", "sell my", "sell the", "sell it",
+           "offtake", "aggregator", "who purchases", "customer", "market for", "contact", "find a buyer", "find buyers"):
+        return ("**Who takes the residue (confirmed sources):**\n"
+                "- **Coal power plants** buy pellets. Ministry of Power policy (reported 13 Nov 2025): all thermal plants must co-fire 5 % biomass pellets; "
+                "in the NCR region 50 % of the biomass must be local paddy straw. Bought through tenders and the GeM portal, with no guaranteed offtake.\n"
+                "- **Biomass power plants** such as SAEL's 18 MW plant in Punjab buy straw through local collectors (ThePrint, 26 Nov 2026).\n"
+                "- **CBG plants and ethanol plants** buy straw too, for example Sangrur (CBG) and IOCL Panipat (about ₹1,800/t at depot).\n\n"
+                "**A farmer reaches them** through a biomass aggregator, a digital e-market platform or a pellet manufacturer (SAMARTH FAQ). Keep fodder first and sell the surplus. "
+                "SAMARTH Mission: md-biomass-power@gov.in, 0120-2356584. See the **Who buys it** tab for the full list. This website does not match buyers.")
+    if hit("what does this site", "what does this website", "what does this tool", "what is this website", "what is this tool", "what is this site", "about this site", "about this website", "about this tool"):
+        return ("This website compares ways to turn crop residue into value. For a residue you choose, it shows per tonne the profit and the net CO₂ avoided on each route "
+                "(pellets, biomass power, biogas, biochar, ethanol), and an optimizer splits the residue between routes. Every number has a visible source. "
+                "The **Who buys it** tab shows who takes the residue.")
+    if hit("what can you", "help me", "what do you do", "hello", " hi ", " hey ", "how to use", "how do i use"):
+        return ("I answer from this app's own numbers and sources. You can ask about:\n"
+                "- the **best route** for your crop and goals\n- **profit or CO₂** of a route, for example \"profit of pellets\"\n"
+                "- crop data such as **heating value**, **carbon fraction** or **biochar yield**, with sources\n"
+                "- **which crop** has the highest value of something\n- **who buys** the residue and how a farmer reaches a buyer\n"
+                "- **how profit is calculated** and what is still an assumption")
+    if hit("which crops", "what crops", "list of crops", "crops do you", "residues do you", "residues are", "crops are", "crops available", "available crops"):
+        return "Residues in this tool: " + ", ".join(FEEDSTOCKS.keys()) + ". Pick one in the sidebar."
+    _gone = next((k for k in _NOT_ADDED if k in q), None)
+    if _gone and (not crop or " " in _gone):
+        return (f"**{_gone.capitalize()}** is not in the tool yet. I could not find a complete set of citable numbers for it, and I do not use unsourced values. "
+                "Residues available: " + ", ".join(FEEDSTOCKS.keys()) + ".")
+    if hit("assumption", "assumed", "placeholder", "not verified", "unverified"):
+        rows = [ln for ln in _ROWS.strip().split("\n") if "assumption" in ln.split("|")[3].lower()]
+        names = [ln.split("|")[1].strip() + ": " + ln.split("|")[2].strip() for ln in rows]
+        return "**Still assumptions** (placeholders without a firm source):\n" + "\n".join("- " + n for n in names) + "\n\nAll other values have a source in the sources table."
+    if hit("how is profit", "how do you calculate", "how is it calculated", "formula", "how profit", "calculated", "calculate profit", "capex", "capital charge"):
+        return ("**Profit per tonne** = product sales + co-product income - capital charge - operating cost - residue cost - your transport - your other expenses - tax. "
+                "The capital charge spreads plant cost over 20 years at 10 %. Tax applies only to positive profit. "
+                "**Net CO₂ avoided** = emissions avoided by the product - emissions of the process. Open **How each pathway was calculated** at the bottom for each route.")
+    if hit("accuracy", "accurate", "limitation", "uncertain", "reliable", "error", "weakness", "how correct", "trust"):
+        return ("Main limits: biochar price is an assumption; ethanol costs leave out enzymes and chemicals, so ethanol profit is probably too high; "
+                "biochar carbon varies by about ±20 % between studies; some values are from a different region than India. "
+                "Each is flagged in the sources table. Use the results to compare routes, not as a quote.")
+    key = _param_in(q)
+    if key is None and hit("which crop", "highest", "lowest") and " carbon " in q:
+        key = "carbon fraction"
+    if key and hit("which crop", "highest", "lowest", "most ", "least ", "best crop", "compare", "all crops", "rank"):
+        vals = [(n, _param_sup(f, key)) for n, f in FEEDSTOCKS.items() if _param_sup(f, key) is not None]
+        vals.sort(key=lambda t: t[1], reverse=not hit("lowest", "least "))
+        fmt = (lambda v: f"{v:g} MJ/kg") if key == "heating value" else (lambda v: f"{v * 100:.1f} %")
+        return f"**{key.capitalize()}**, " + ("lowest first" if hit("lowest", "least ") else "highest first") + ":\n" + "\n".join(
+            f"{i + 1}. {n}: {fmt(v)}" for i, (n, v) in enumerate(vals))
+
+    route = next((r for r, ws in _ROUTE_WORDS if any(wd in q for wd in ws)), None)
+    if key:
+        c = crop or sel
+        f = FEEDSTOCKS[c]
+        val = _param_value(f, key)
+        if val is None:
+            return f"No {key} is used for {c}: that route is hidden because no plant-scale data was found for it."
+        srcs = _sources_for(c, key)
+        return f"**{c} {key}:** {val}.\n\n" + ("**Sources:**\n" + "\n".join(srcs) if srcs else "See the sources table.")
+
+    if route:
+        c = crop or sel
+        fc = FEEDSTOCKS[c]
+        gone = (route == "Cellulosic ethanol (2G)" and not fc["etoh_l"]) or (route == "Anaerobic digestion (CBG)" and not fc["cbg_kg"])
+        if gone:
+            why = ("no plant-scale ethanol yield was found for it" if route == "Cellulosic ethanol (2G)"
+                   else "no Indian biogas plant data was found for it")
+            return f"The {route} route is not shown for **{c}** because {why}. Showing a figure without data would not be honest."
+        if c != sel:
+            f = FEEDSTOCKS[c]
+            return (f"To see profit and CO₂ for **{c}**, choose it in the sidebar; the numbers depend on your inputs there. "
+                    f"Fixed data for {c}: heating value {f['hhv']} MJ/kg, biochar yield {f['biochar_yield'] * 100:.1f} %.")
+        r = df_all[df_all["Pathway"] == route]
+        if r.empty:
+            why = {"Cellulosic ethanol (2G)": "no plant-scale ethanol yield was found for it",
+                   "Anaerobic digestion (CBG)": "no Indian biogas plant data was found for it"}.get(route, "no data")
+            return f"The {route} route is not shown for **{sel}** because {why}."
+        r = r.iloc[0]
+        return (f"**{route} for {sel}** at your current inputs:\n"
+                f"- Profit: {_rs(r['Profit (Rs/t)'])} per tonne of dry residue ({_rs(r['Total profit (Rs lakh/yr)'] * 1e5)} a year for {qty:,.0f} t)\n"
+                f"- Net CO₂ avoided: {r['Net CO2 avoided (kg/t)']:,.0f} kg per tonne\n"
+                f"- A plant could pay up to {_rs(r['Break-even residue price (Rs/t)'])} per tonne for the residue and break even\n\n"
+                f"Basis: {r['Basis']}\n\n_Caution:_ {_ROUTE_CAVEAT[route]}")
+
+    if hit("best", "recommend", "which route", "most profit", "highest profit", "should i", "what should", "top route", "most co2", "what is best"):
+        if crop and crop != sel:
+            return f"To see the best route for **{crop}**, choose it in the sidebar. Results depend on your quantity, costs and goals there."
+        cap = f" Caution: {_ROUTE_CAVEAT[best['Pathway']]}"
+        rn = f" Next is {df.iloc[1]['Pathway']} ({_rs(df.iloc[1]['Profit (Rs/t)'])}/t, {df.iloc[1]['Net CO2 avoided (kg/t)']:,.0f} kg CO₂/t)." if len(df) > 1 else ""
+        return (f"For **{sel}** with your goals and a **{prio}** priority, the top route is **{best['Pathway']}**: "
+                f"{_rs(best['Profit (Rs/t)'])} profit and {best['Net CO2 avoided (kg/t)']:,.0f} kg net CO₂ avoided per tonne." + rn + cap)
+
+    if hit("benefit", "how does this help", "how will it help", "how will your", "farmer", "purpose", "what is the use", "use of this",
+           "why do we need"):
+        be = df_all[df_all["Pathway"].notna()]
+        top = be.loc[be["Break-even residue price (Rs/t)"].idxmax()]
+        return ("**What it gives a farmer or aggregator:** the value of a tonne of residue on each route, and the **most a plant could pay per tonne and still break even**. "
+                "That number helps judge whether a price offered is reasonable, and shows which route is worth chasing.\n\n"
+                f"Example with your current inputs: for {sel}, the highest break-even price is {_rs(top['Break-even residue price (Rs/t)'])} per tonne on **{top['Pathway']}**. "
+                "It is an upper limit from published plant data, not an offer. The **Who buys it** tab lists who takes the residue.")
+    if hit("source", "reference", "verified", "cited", "derived", "citation", "where does the data", "where is the data"):
+        c = crop or sel
+        return (f"Sources for **{c}** and the shared inputs are in **Behind the numbers → Verified data and sources** (choose the crop in the sidebar). "
+                "**cited** = taken from a source, **derived** = calculated from cited values, **assumption** = placeholder.\n\n"
+                + "\n".join(f"- {ln.split('|')[1].strip()}: {ln.split('|')[2].strip()} ({ln.split('|')[3].strip()})" for ln in _visible_rows(c)
+                            if _crop_owner(ln.split('|')[1].strip()) == c))
+
+    if crop:
+        f = FEEDSTOCKS[crop]
+        routes = ["pellets", "biomass power", "biochar"] + (["biogas (CBG)"] if f["cbg_kg"] else []) + (["2G ethanol"] if f["etoh_l"] else [])
+        return (f"**{crop}:** heating value {f['hhv']} MJ/kg, carbon {f['c_frac'] * 100:.1f} %, biochar yield {f['biochar_yield'] * 100:.1f} %. "
+                f"Routes shown: {', '.join(routes)}. Ask about a route or a value for more detail.")
+
+    return ("I can only answer from this app's data, and I did not find that in it. Try: \"best route\", \"profit of pellets\", "
+            "\"heating value of cotton stalk\", \"which crop has the highest carbon\", \"who buys the residue\", or \"what is assumed\".")
+
+
+with tab4:
+    st.markdown("#### Ask about the crops, routes and sources")
+    st.caption("Answers come only from this app's own numbers and sources, and use your current sidebar inputs. It cannot invent figures.")
+    if "chat_q" not in st.session_state:
+        st.session_state["chat_q"] = []
+    _sug = ["What is the best route for my crop?", "Profit of pellets", "Heating value of this crop", "Who buys the residue?",
+            "What is still an assumption?", "How is profit calculated?"]
+    _cols = st.columns(3)
+    for _i, _s in enumerate(_sug):
+        if _cols[_i % 3].button(_s, key=f"sug{_i}"):
+            st.session_state["chat_q"].append(_s)
+    _typed = st.chat_input("Ask a question")
+    if _typed:
+        st.session_state["chat_q"].append(_typed.strip()[:300])
+    for _q in st.session_state["chat_q"][-12:]:
+        with st.chat_message("user"):
+            st.markdown(_q)
+        with st.chat_message("assistant"):
+            st.markdown(assistant_reply(_q))
+    if st.session_state["chat_q"] and st.button("Clear chat", key="clear_chat"):
+        st.session_state["chat_q"] = []
+        st.rerun()
+
 
 st.markdown('<div class="foot">Figures are estimates for comparing routes, built from published plant data and prices. '
             'Check the sources above before using them for a decision.</div>', unsafe_allow_html=True)
