@@ -245,97 +245,101 @@ button[data-baseweb="tab"][aria-selected="true"] { background: #FFFFFF; color: v
 [data-testid="stPlotlyChart"] { box-sizing: border-box; }
 @media (max-width: 640px) { .hero { padding: 1.4rem; } .fig b { font-size: 1.5rem; } }
 
-/* ================= liquid glass layer ================= */
-:root { --glass: rgba(255,255,255,.46); --glass-strong: rgba(255,255,255,.7); --glass-brd: rgba(255,255,255,.72);
-        --glass-shadow: 0 1px 1px rgba(20,60,40,.05), 0 10px 30px -8px rgba(20,60,40,.16), 0 28px 60px -30px rgba(20,60,40,.28);
-        --glass-hi: inset 0 1.5px 0 rgba(255,255,255,.95), inset 0 -1px 0 rgba(255,255,255,.3), inset 1px 0 0 rgba(255,255,255,.4); }
-.stApp { background:
-  radial-gradient(1000px 640px at 6% 4%, rgba(111,208,216,.42), transparent 62%),
-  radial-gradient(900px 600px at 94% 2%, rgba(240,196,90,.36), transparent 60%),
-  radial-gradient(1100px 760px at 72% 100%, rgba(79,170,120,.36), transparent 64%),
-  radial-gradient(800px 560px at -2% 92%, rgba(31,111,74,.24), transparent 62%),
-  linear-gradient(160deg, #E8F3EC 0%, #F3F7EE 46%, #E4F0E8 100%);
-  background-attachment: fixed; }
+/* ================= liquid glass layer (calm, low-saturation) ================= */
+:root { --glass: rgba(255,255,255,.42); --glass-strong: rgba(255,255,255,.66); --glass-brd: rgba(255,255,255,.65);
+        --glass-shadow: 0 1px 1px rgba(30,60,45,.04), 0 12px 32px -14px rgba(30,60,45,.18);
+        --glass-hi: inset 0 1px 0 rgba(255,255,255,.9), inset 0 -1px 0 rgba(255,255,255,.25), inset 1px 0 0 rgba(255,255,255,.35);
+        --ease: cubic-bezier(.22,.9,.3,1); }
+.stApp { background: #EDF2EC; isolation: isolate; }
+/* slow drifting "liquid" colour behind the glass; soft, pale and muted so it stays easy on the eyes */
+.stApp::before { content: ""; position: fixed; inset: -12%; z-index: -1; pointer-events: none;
+  background:
+    radial-gradient(38vmax 34vmax at 18% 22%, rgba(150,190,165,.40), transparent 70%),
+    radial-gradient(34vmax 30vmax at 82% 16%, rgba(225,208,160,.30), transparent 70%),
+    radial-gradient(40vmax 34vmax at 70% 86%, rgba(135,180,178,.30), transparent 70%),
+    radial-gradient(30vmax 28vmax at 10% 88%, rgba(170,195,150,.28), transparent 70%);
+  filter: blur(30px); animation: liquid 36s ease-in-out infinite alternate; }
+@keyframes liquid { 0% { transform: translate3d(0,0,0) scale(1); } 50% { transform: translate3d(2.5%,-2%,0) scale(1.06) rotate(1.5deg); }
+                    100% { transform: translate3d(-2.5%,2.5%,0) scale(1.03) rotate(-1.5deg); } }
 header[data-testid="stHeader"] { background: transparent; backdrop-filter: none; }
 
 /* glass surfaces */
 .card, .stat, .chip, .pill, [data-testid="stPlotlyChart"], [data-testid="stExpander"], [data-testid="stDataFrame"],
 [data-testid="stChatMessage"], div[role="radiogroup"] label, .stButton button, .stDownloadButton button {
   background: var(--glass) !important; border: 1px solid var(--glass-brd) !important;
-  -webkit-backdrop-filter: blur(22px) saturate(1.7); backdrop-filter: blur(22px) saturate(1.7);
+  -webkit-backdrop-filter: blur(20px) saturate(1.35); backdrop-filter: blur(20px) saturate(1.35);
   box-shadow: var(--glass-hi), var(--glass-shadow) !important; }
-.card, .stat, [data-testid="stPlotlyChart"], [data-testid="stExpander"], [data-testid="stChatMessage"] { border-radius: 22px !important; }
-.chip, .pill { box-shadow: var(--glass-hi), 0 4px 14px -6px rgba(20,60,40,.2) !important; }
-.pill.best { background: linear-gradient(135deg, rgba(31,111,74,.92), rgba(14,124,134,.88)) !important; border-color: rgba(255,255,255,.5) !important; color: #fff; }
+.card, .stat, [data-testid="stPlotlyChart"], [data-testid="stExpander"], [data-testid="stChatMessage"] { border-radius: 26px !important; }
+.chip, .pill { box-shadow: var(--glass-hi), 0 3px 10px -6px rgba(30,60,45,.2) !important; }
+.pill.best { background: var(--leaf) !important; border-color: rgba(255,255,255,.5) !important; color: #fff; }
 .card, .stat { position: relative; overflow: hidden; }
+/* soft specular sheen across the top-left of every glass card, like light on curved glass */
 .card::before, .stat::before { content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none;
-  background: linear-gradient(135deg, rgba(255,255,255,.6) 0%, rgba(255,255,255,0) 38%); }
-.stat { transition: transform .25s cubic-bezier(.2,.7,.2,1), box-shadow .25s ease; }
-.stat:hover { transform: translateY(-3px); }
-.rk-row:hover { background: rgba(255,255,255,.55); }
-.rk-bar { background: rgba(255,255,255,.55); box-shadow: inset 0 1px 2px rgba(20,60,40,.12); }
-.rk-bar i { box-shadow: 0 0 10px -2px currentColor, inset 0 1px 0 rgba(255,255,255,.45); }
+  background: linear-gradient(145deg, rgba(255,255,255,.5) 0%, rgba(255,255,255,0) 32%); }
+.stat { transition: transform .45s var(--ease), box-shadow .45s var(--ease); }
+.stat:hover { transform: translateY(-3px) scale(1.01); }
+.rk-row { transition: background .35s var(--ease), transform .35s var(--ease); }
+.rk-row:hover { background: rgba(255,255,255,.5); transform: translateX(2px); }
+.rk-bar { background: rgba(255,255,255,.55); box-shadow: inset 0 1px 2px rgba(30,60,45,.12); }
+.rk-bar i { box-shadow: inset 0 1px 0 rgba(255,255,255,.4); }
 [data-testid="stPlotlyChart"] { padding: .9rem .9rem .3rem .9rem; }
 [data-testid="stExpander"] details { background: transparent; }
-[data-testid="stExpander"] summary:hover { background: rgba(255,255,255,.35); border-radius: 18px; }
+[data-testid="stExpander"] summary:hover { background: rgba(255,255,255,.3); border-radius: 22px; }
 
-/* hero: tinted glass */
-.hero { position: relative; overflow: hidden; border-radius: 28px; border: 1px solid rgba(255,255,255,.28);
-  background:
-    radial-gradient(520px 260px at 92% -10%, rgba(240,196,90,.34), transparent 62%),
-    radial-gradient(520px 300px at 4% 118%, rgba(111,208,216,.30), transparent 62%),
-    linear-gradient(135deg, rgba(16,40,28,.86) 0%, rgba(14,70,66,.78) 100%);
-  -webkit-backdrop-filter: blur(24px) saturate(1.5); backdrop-filter: blur(24px) saturate(1.5);
-  box-shadow: inset 0 1.5px 0 rgba(255,255,255,.38), inset 0 -1px 0 rgba(255,255,255,.08), 0 30px 70px -30px rgba(12,40,30,.7); }
+/* hero: dark tinted glass, no loud gradient */
+.hero { position: relative; overflow: hidden; border-radius: 30px; border: 1px solid rgba(255,255,255,.3);
+  background: rgba(18,42,32,.88);
+  -webkit-backdrop-filter: blur(22px) saturate(1.3); backdrop-filter: blur(22px) saturate(1.3);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.35), inset 0 -1px 0 rgba(255,255,255,.07), 0 26px 60px -32px rgba(15,40,30,.6); }
 .hero::before { content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none;
-  background: linear-gradient(120deg, rgba(255,255,255,.2) 0%, rgba(255,255,255,0) 34%); }
+  background: linear-gradient(140deg, rgba(255,255,255,.16) 0%, rgba(255,255,255,0) 30%); }
 .hero > * { position: relative; }
-.hero-lead { background: rgba(255,255,255,.14); border: 1px solid rgba(255,255,255,.32); color: #FBE7AE;
+.hero-lead { background: rgba(255,255,255,.12); border: 1px solid rgba(255,255,255,.28); color: #F6E3AA;
   -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); }
 
 /* tabs: glass segmented control */
 [data-baseweb="tab-list"], [role="tablist"] { background: var(--glass) !important; border: 1px solid var(--glass-brd) !important;
-  -webkit-backdrop-filter: blur(20px) saturate(1.6); backdrop-filter: blur(20px) saturate(1.6); box-shadow: var(--glass-hi), 0 8px 24px -12px rgba(20,60,40,.25) !important; }
+  -webkit-backdrop-filter: blur(18px) saturate(1.35); backdrop-filter: blur(18px) saturate(1.35); box-shadow: var(--glass-hi), 0 8px 22px -14px rgba(30,60,45,.25) !important; }
 button[data-baseweb="tab"][aria-selected="true"], [data-testid="stTab"][data-selected="true"] {
-  background: var(--glass-strong) !important; box-shadow: var(--glass-hi), 0 4px 14px -4px rgba(20,60,40,.28) !important; }
+  background: var(--glass-strong) !important; box-shadow: var(--glass-hi), 0 4px 12px -5px rgba(30,60,45,.25) !important; }
+[data-testid="stTab"] { transition: background .35s var(--ease); }
 
 /* route picker pills */
-[data-testid="stRadioOption"][data-selected="true"] { background: linear-gradient(135deg, rgba(20,40,29,.92), rgba(14,90,84,.9)) !important;
-  border-color: rgba(255,255,255,.35) !important; }
+[data-testid="stRadioOption"][data-selected="true"] { background: rgba(20,44,34,.88) !important; border-color: rgba(255,255,255,.35) !important; }
+div[role="radiogroup"] label { transition: background .3s var(--ease), transform .3s var(--ease); }
+div[role="radiogroup"] label:hover { transform: translateY(-1px); }
 
 /* buttons */
-.stButton button, .stDownloadButton button { border-radius: 999px !important; color: var(--ink) !important; font-weight: 500; transition: transform .2s ease, background .2s ease; }
+.stButton button, .stDownloadButton button { border-radius: 999px !important; color: var(--ink) !important; font-weight: 500; transition: transform .3s var(--ease), background .3s var(--ease); }
 .stButton button:hover, .stDownloadButton button:hover { background: var(--glass-strong) !important; transform: translateY(-1px); color: var(--leaf) !important; }
 
 /* chat */
 [data-testid="stChatMessage"] { padding: .9rem 1.1rem; margin-bottom: .6rem; }
 [data-testid="stChatInput"] { background: var(--glass) !important; border: 1px solid var(--glass-brd) !important; border-radius: 999px !important;
-  -webkit-backdrop-filter: blur(22px) saturate(1.7); backdrop-filter: blur(22px) saturate(1.7); box-shadow: var(--glass-hi), var(--glass-shadow); }
+  -webkit-backdrop-filter: blur(20px) saturate(1.35); backdrop-filter: blur(20px) saturate(1.35); box-shadow: var(--glass-hi), var(--glass-shadow); }
 [data-testid="stChatInput"] textarea { background: transparent !important; }
 [data-testid="stBottom"] > div, [data-testid="stBottomBlockContainer"] { background: transparent !important; }
 
-/* sidebar: dark glass */
-[data-testid="stSidebar"] { background:
-    radial-gradient(420px 320px at 100% 0%, rgba(111,208,216,.2), transparent 64%),
-    radial-gradient(380px 300px at 0% 100%, rgba(240,196,90,.14), transparent 64%),
-    linear-gradient(180deg, rgba(14,34,24,.88), rgba(14,52,44,.82)) !important;
-  -webkit-backdrop-filter: blur(28px) saturate(1.5); backdrop-filter: blur(28px) saturate(1.5);
-  border-right: 1px solid rgba(255,255,255,.14) !important; box-shadow: inset -1px 0 0 rgba(255,255,255,.06), 18px 0 50px -30px rgba(10,40,30,.5); }
+/* sidebar: flat dark glass */
+[data-testid="stSidebar"] { background: rgba(18,40,30,.86) !important;
+  -webkit-backdrop-filter: blur(26px) saturate(1.3); backdrop-filter: blur(26px) saturate(1.3);
+  border-right: 1px solid rgba(255,255,255,.14) !important; box-shadow: inset -1px 0 0 rgba(255,255,255,.06); }
 [data-testid="stSidebar"] [data-baseweb="input"] > div, [data-testid="stSidebar"] [data-baseweb="select"] > div, [data-testid="stSidebar"] [data-baseweb="base-input"],
 [data-testid="stSidebar"] [data-testid="stNumberInputContainer"], [data-testid="stSidebar"] [data-testid="stSelectbox"] [role="group"],
 [data-testid="stSidebar"] [data-testid="stMultiSelect"] [role="group"], [data-testid="stSidebar"] [data-testid="stMultiSelect"] > div > div {
-  background: rgba(255,255,255,.09) !important; border: 1px solid rgba(255,255,255,.2) !important; border-radius: 14px !important;
-  box-shadow: inset 0 1px 0 rgba(255,255,255,.18); }
+  background: rgba(255,255,255,.09) !important; border: 1px solid rgba(255,255,255,.2) !important; border-radius: 16px !important;
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.16); }
 [data-testid="stSidebar"] [data-testid="stExpander"] { background: rgba(255,255,255,.07) !important; border: 1px solid rgba(255,255,255,.16) !important;
-  box-shadow: inset 0 1px 0 rgba(255,255,255,.14) !important; border-radius: 16px !important; }
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.12) !important; border-radius: 18px !important; }
 .sb-h { border-bottom: 1px solid rgba(255,255,255,.16); }
 [data-testid="stSidebar"] .stButton button { color: #EAF3E8 !important; background: rgba(255,255,255,.1) !important; }
 
 @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
   .card, .stat, .chip, .pill, [data-testid="stPlotlyChart"], [data-testid="stExpander"], [data-testid="stChatMessage"] { background: rgba(255,255,255,.9) !important; } }
 @media (max-width: 640px) {
-  .card, .stat, .chip, .pill, [data-testid="stPlotlyChart"], [data-testid="stExpander"], [data-testid="stChatMessage"], .hero { -webkit-backdrop-filter: blur(12px) saturate(1.5); backdrop-filter: blur(12px) saturate(1.5); } }
-@media (prefers-reduced-motion: reduce) { .stat, .stButton button, .rk-row, .hero { transition: none !important; animation: none !important; } }
+  .stApp::before { animation: none; }
+  .card, .stat, .chip, .pill, [data-testid="stPlotlyChart"], [data-testid="stExpander"], [data-testid="stChatMessage"], .hero { -webkit-backdrop-filter: blur(12px) saturate(1.3); backdrop-filter: blur(12px) saturate(1.3); } }
+@media (prefers-reduced-motion: reduce) { .stApp::before, .stat, .stButton button, .rk-row, .hero { transition: none !important; animation: none !important; } }
 </style>
 """
 st.markdown(CSS, unsafe_allow_html=True)
@@ -2054,12 +2058,71 @@ def _is_simple(question, prior, reply):
     return True
 
 
+_LOC_WORDS = _re.compile(r"\b(near|nearby|near by|around|close to|my village|my town|my district|my taluk|my area|my city|pincode|pin code|district|village|taluk|mandal|tehsil)\b|\b(in|at|from)\s+[a-z]{3,}")
+_NEAR_ME_ONLY = _re.compile(r"\b(near me|nearby|near by|around me|close to me|my area)\b")
+
+
+_BUY_Q = _re.compile(r"\b(who|where|which|whom|find|show|list|any|looking|need|want)\b.*\b(buy|buys|buyer|buyers|buying|sell|selling|take|takes|collect|collects|purchase|market|mandi|aggregator|aggregators|"
+                     r"plant|plants|distributor|distributors|dealer|dealers|trader|traders|supplier|suppliers|vendor|vendors|maker|makers|unit|units)\b|\b(buyer|buyers|aggregator|aggregators)\b")
+
+
+def _is_buyer_search(question):
+    ql = question.lower()
+    if _re.search(r"\b(what is|what are|explain|define|meaning)\b", ql):
+        return False
+    if _re.search(r"\b(profit|co2|heating value|yield|price of|cost of)\b", ql) and not _LOC_WORDS.search(ql):
+        return False
+    return bool(_BUY_Q.search(ql))
+
+
+def _has_place(question):
+    """True when the question names a place (not just 'near me')."""
+    ql = question.lower()
+    m = _re.search(r"\b(?:near|around|close to|in|at|from)\s+(?!me\b|my\b|here\b|the\b|this\b|a\b)([a-z][a-z .\-]{2,})", ql)
+    if m and m.group(1).strip() not in ("india",):
+        return True
+    return bool(_re.search(r"\b\d{6}\b", ql))
+
+
+_STATE_AGENCIES = {
+    "punjab": ("Punjab Energy Development Agency (PEDA)", "http://www.peda.gov.in"),
+    "haryana": ("Haryana Renewable Energy Development Agency (HAREDA)", "http://www.hareda.gov.in"),
+    "uttar pradesh": ("UP New and Renewable Energy Development Agency (UPNEDA)", "https://upneda.org.in"),
+    "maharashtra": ("Maharashtra Energy Development Agency (MEDA)", "https://www.mahaurja.com/meda/en"),
+    "gujarat": ("Gujarat Energy Development Agency (GEDA)", "http://www.geda.org.in"),
+    "rajasthan": ("Rajasthan Renewable Energy Corporation Limited (RRECL)", "http://www.rrecl.com"),
+    "madhya pradesh": ("MP Urja Vikas Nigam Limited", "http://www.mprenewable.nic.in"),
+    "kerala": ("Agency for New and Renewable Energy Research and Technology (ANERT)", "http://www.anert.gov.in"),
+}
+
+
+def _buyer_fallback(text):
+    tl = text.lower()
+    st_ = [k for k in _STATE_AGENCIES if k in tl]
+    out = ("This tool does not hold a verified list of buyers near a village, and I will not invent company names. "
+           "These official channels are documented:\n"
+           "- **SAMARTH Mission** (Ministry of Power, biomass use in thermal power plants): Greater Noida, phone 0120-2356584 / 577, e-mail md-biomass-power@gov.in (https://samarth.powermin.gov.in/home/contactus). "
+           "Its FAQ says residue is sold through aggregators, e-market platforms or directly to pellet makers, with no guaranteed offtake.\n")
+    if st_:
+        n, u = _STATE_AGENCIES[st_[0]]
+        out += f"- **Your state's renewable energy agency:** {n}, {u}. Ask it for biomass pellet units, biogas plants and power plants in your district.\n"
+    else:
+        out += "- **Your state's renewable energy agency:** the list of state agencies with websites is at https://recregistryindia.nic.in/index.php/publics/SNAList. Ask yours for biomass pellet units, biogas plants and power plants in your district.\n"
+    out += ("- **Biogas (CBG) plants** under the SATAT scheme buy straw directly or through contractors; the nearest plant or the oil marketing company's CBG office can tell you whether it is collecting residue.\n"
+            "- Also ask your local agriculture department office. Confirm demand, price and quality rules before you move any residue.")
+    return out
+
+
+
+
 def chat_answer(history):
     """history: list of {'role','content'}, last item is the new user message. Returns (text, mode).
     Simple questions are answered by the built-in assistant (no AI tokens); open-ended or complex ones go to the AI when it is available."""
     latest = history[-1]["content"]
     prior_q = [m["content"] for m in history[:-1] if m["role"] == "user"]
     settings = _llm_settings()
+    if _is_buyer_search(latest) and _has_place(latest):
+        return _buyer_fallback(latest), "basic"
     built = assistant_reply(latest, prior_q)
     if not settings or _is_simple(latest, prior_q, built):
         return built, "basic"
@@ -2116,16 +2179,10 @@ with tab3:
                 st.markdown(_m["content"])
                 if _m["role"] == "assistant" and _settings:
                     st.caption("Answered by the AI assistant" if _m.get("mode") == "ai" else "Answered by the built-in assistant")
-    try:
-        _dbg = str(st.secrets.get("SHOW_AI_DEBUG", "") or "") == "1"
-    except Exception:
-        _dbg = False
-    if _dbg and st.session_state.get("llm_err"):
-        st.caption("AI debug (only you see this, because SHOW_AI_DEBUG is set): " + st.session_state["llm_err"])
     if st.session_state["chat_msgs"] and st.button("Clear chat", key="clear_chat"):
         st.session_state["chat_msgs"] = []
         st.rerun()
 
 
 st.markdown('<div class="foot">Figures are estimates for comparing routes, built from published plant data and prices. '
-            'Check the sources above before using them for a decision.<br>App version: 8 Dec 2026, build G.</div>', unsafe_allow_html=True)
+            'Check the sources above before using them for a decision.</div>', unsafe_allow_html=True)
