@@ -1373,18 +1373,72 @@ def _call_llm(settings, system, history):
             if r.status_code not in (400, 401, 403):
                 break
         raise RuntimeError(f"HTTP {last}")
+    return _call_gemini(key, model, system, history)
+
+
+class _LLMError(Exception):
+    pass
+
+
+def _clean_err(r, key):
+    try:
+        msg = str(r.json().get("error", {}).get("message", ""))
+    except Exception:
+        msg = ""
+    msg = msg.replace(key, "***")[:180]
+    return f"HTTP {r.status_code}" + (f": {msg}" if msg else "")
+
+
+def _gemini_models(key, _rq):
+    """Ask Google which models this key can use for text, cheapest-looking first."""
+    r = _rq.get("https://generativelanguage.googleapis.com/v1beta/models?pageSize=100", headers={"x-goog-api-key": key}, timeout=20)
+    if r.status_code != 200:
+        return []
+    out = []
+    for m in r.json().get("models", []):
+        nm = str(m.get("name", "")).replace("models/", "")
+        if "generateContent" not in m.get("supportedGenerationMethods", []) or "flash" not in nm:
+            continue
+        if any(x in nm for x in ("live", "tts", "image", "audio", "embedding", "robotics", "computer", "thinking", "native")):
+            continue
+        out.append(nm)
+    out.sort(key=lambda n: (("preview" in n) or ("exp" in n), "lite" not in n, n))
+    return out
+
+
+def _call_gemini(key, model, system, history):
+    import requests as _rq
     body = {"system_instruction": {"parts": [{"text": system}]},
             "contents": [{"role": "user" if m["role"] == "user" else "model", "parts": [{"text": m["content"]}]} for m in history],
             "generationConfig": {"maxOutputTokens": 700, "temperature": 0.2}}
-    r = _rq.post(f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent",
-                 headers={"x-goog-api-key": key, "content-type": "application/json"}, json=body, timeout=45)
-    if r.status_code != 200:
-        raise RuntimeError(f"HTTP {r.status_code}")
-    cands = r.json().get("candidates", [])
-    text = "".join(p.get("text", "") for p in (cands[0].get("content", {}).get("parts", []) if cands else [])).strip()
-    if not text:
-        raise RuntimeError("empty reply")
-    return text
+    tried, last = [], "no reply"
+    queue = [st.session_state.get("gem_model") or model]
+    discovered = False
+    while queue and len(tried) < 4:
+        mdl = queue.pop(0)
+        if mdl in tried:
+            continue
+        tried.append(mdl)
+        r = _rq.post(f"https://generativelanguage.googleapis.com/v1beta/models/{mdl}:generateContent",
+                     headers={"x-goog-api-key": key, "content-type": "application/json"}, json=body, timeout=30)
+        if r.status_code == 200:
+            cands = r.json().get("candidates", [])
+            text = "".join(p.get("text", "") for p in (cands[0].get("content", {}).get("parts", []) if cands else [])).strip()
+            if text:
+                st.session_state["gem_model"] = mdl
+                return text
+            last = f"{mdl}: empty reply"
+        else:
+            last = f"{mdl}: " + _clean_err(r, key)
+            if r.status_code in (400, 401, 403) and "not found" not in last.lower() and "not supported" not in last.lower():
+                break
+        if not discovered:
+            discovered = True
+            try:
+                queue += _gemini_models(key, _rq)
+            except Exception:
+                pass
+    raise _LLMError(last)
 
 
 def chat_answer(history):
@@ -1399,8 +1453,9 @@ def chat_answer(history):
         try:
             system = _SYSTEM_PROMPT + "\nDATA (the only source of tool numbers):\n" + _llm_context(latest)
             return _call_llm(settings, system, turns), "ai"
-        except Exception:
-            return assistant_reply(latest, prior_q) + "\n\n_(The AI service did not respond, so this answer comes from the built-in data.)_", "basic"
+        except Exception as e:
+            why = str(e)[:220] if isinstance(e, (_LLMError, RuntimeError)) else type(e).__name__
+            return assistant_reply(latest, prior_q) + f"\n\n_(The AI service did not respond, so this answer comes from the built-in data. Reason: {why})_", "basic"
     return assistant_reply(latest, prior_q), "basic"
 
 
