@@ -2001,7 +2001,7 @@ def _llm_settings():
     if a:
         return ("anthropic", a, m or "claude-haiku-5-5")
     if g:
-        return ("gemini", g, m or "gemini-2.5-flash")
+        return ("gemini", g, m or "gemini-3.5-flash-lite")
     return None
 
 
@@ -2208,40 +2208,56 @@ _BUYER_SYSTEM = (
 
 
 def _find_buyers(settings, history):
-    """Gemini with Google Search grounding. Returns (text, sources). Raises on failure."""
+    """Gemini with Google Search grounding. Returns (text, sources). Tries other models if one is retired. Raises on failure."""
     import requests as _rq
     provider, key, model = settings
     if provider != "gemini":
         raise _LLMError("search needs Gemini")
-    mdl = st.session_state.get("gem_model") or model
-    body = {"system_instruction": {"parts": [{"text": _BUYER_SYSTEM}]},
-            "contents": [{"role": "user" if m["role"] == "user" else "model", "parts": [{"text": m["content"]}]} for m in history[-6:]],
-            "tools": [{"google_search": {}}],
-            "generationConfig": {"maxOutputTokens": 900, "temperature": 0.2}}
-    if "2.5" in mdl and "pro" not in mdl:
-        body["generationConfig"]["thinkingConfig"] = {"thinkingBudget": 0}
-    url = f"https://generativelanguage.googleapis.com/v1beta/models/{mdl}:generateContent"
     hdr = {"x-goog-api-key": key, "content-type": "application/json"}
-    r = _rq.post(url, headers=hdr, json=body, timeout=(10, 60))
-    if r.status_code == 400:                       # older models name the tool differently
-        body["tools"] = [{"google_search_retrieval": {}}]
+    contents = [{"role": "user" if m["role"] == "user" else "model", "parts": [{"text": m["content"]}]} for m in history[-6:]]
+    queue, tried, last, discovered = [st.session_state.get("gem_model") or model, "gemini-3.5-flash-lite"], [], "no reply", False
+    while queue and len(tried) < 5:
+        mdl = queue.pop(0)
+        if mdl in tried:
+            continue
+        tried.append(mdl)
+        gc = {"maxOutputTokens": 900, "temperature": 0.2}
+        if "2.5" in mdl and "pro" not in mdl:
+            gc["thinkingConfig"] = {"thinkingBudget": 0}
+        body = {"system_instruction": {"parts": [{"text": _BUYER_SYSTEM}]}, "contents": contents, "tools": [{"google_search": {}}], "generationConfig": gc}
+        url = f"https://generativelanguage.googleapis.com/v1beta/models/{mdl}:generateContent"
         r = _rq.post(url, headers=hdr, json=body, timeout=(10, 60))
-    if r.status_code != 200:
-        raise _LLMError(f"{mdl}: " + _clean_err(r, key))
-    cands = r.json().get("candidates", [])
-    if not cands:
-        raise _LLMError("empty reply")
-    text = "".join(p.get("text", "") for p in cands[0].get("content", {}).get("parts", [])).strip()
-    if not text:
-        raise _LLMError("empty reply")
-    srcs, seen = [], set()
-    for ch in (cands[0].get("groundingMetadata", {}) or {}).get("groundingChunks", []) or []:
-        w = ch.get("web") or {}
-        u, t = w.get("uri"), w.get("title") or w.get("uri")
-        if u and u not in seen:
-            seen.add(u)
-            srcs.append((t, u))
-    return text, srcs[:6]
+        if r.status_code == 400:                       # older models name the tool differently
+            body["tools"] = [{"google_search_retrieval": {}}]
+            r = _rq.post(url, headers=hdr, json=body, timeout=(10, 60))
+        if r.status_code == 200:
+            cands = r.json().get("candidates", [])
+            text = "".join(p.get("text", "") for p in (cands[0].get("content", {}).get("parts", []) if cands else [])).strip()
+            if text:
+                st.session_state["gem_model"] = mdl
+                srcs, seen = [], set()
+                for ch in (cands[0].get("groundingMetadata", {}) or {}).get("groundingChunks", []) or []:
+                    w = ch.get("web") or {}
+                    u, t = w.get("uri"), w.get("title") or w.get("uri")
+                    if u and u not in seen:
+                        seen.add(u)
+                        srcs.append((t, u))
+                return text, srcs[:6]
+            last = f"{mdl}: empty reply"
+            continue
+        last = f"{mdl}: " + _clean_err(r, key)
+        if r.status_code in (401, 403) and "not found" not in last.lower():
+            break
+        m_ = _re.search(r"models/([A-Za-z0-9.\-]+)", last)
+        if r.status_code == 404 and m_ and m_.group(1) not in tried:
+            queue.insert(0, m_.group(1))               # Google names the replacement model in the error
+        if not discovered and r.status_code in (404, 429):
+            discovered = True
+            try:
+                queue += _gemini_models(key, _rq)
+            except Exception:
+                pass
+    raise _LLMError(last)
 
 
 def chat_answer(history):
