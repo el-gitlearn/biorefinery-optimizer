@@ -2215,10 +2215,10 @@ def _find_buyers(settings, history):
         raise _LLMError("search needs Gemini")
     hdr = {"x-goog-api-key": key, "content-type": "application/json"}
     contents = [{"role": "user" if m["role"] == "user" else "model", "parts": [{"text": m["content"]}]} for m in history[-6:]]
-    queue, tried, last, discovered = [st.session_state.get("gem_model") or model, "gemini-3.5-flash-lite"], [], "no reply", False
+    queue, tried, last, discovered, trail = [model, "gemini-3.5-flash-lite", st.session_state.get("gem_model")], [], "no reply", False, []
     while queue and len(tried) < 5:
         mdl = queue.pop(0)
-        if mdl in tried:
+        if not mdl or mdl in tried:
             continue
         tried.append(mdl)
         gc = {"maxOutputTokens": 900, "temperature": 0.2}
@@ -2230,6 +2230,7 @@ def _find_buyers(settings, history):
         if r.status_code == 400:                       # older models name the tool differently
             body["tools"] = [{"google_search_retrieval": {}}]
             r = _rq.post(url, headers=hdr, json=body, timeout=(10, 60))
+        trail.append(f"{mdl} -> {r.status_code}")
         if r.status_code == 200:
             cands = r.json().get("candidates", [])
             text = "".join(p.get("text", "") for p in (cands[0].get("content", {}).get("parts", []) if cands else [])).strip()
@@ -2248,16 +2249,16 @@ def _find_buyers(settings, history):
         last = f"{mdl}: " + _clean_err(r, key)
         if r.status_code in (401, 403) and "not found" not in last.lower():
             break
-        m_ = _re.search(r"models/([A-Za-z0-9.\-]+)", last)
-        if r.status_code == 404 and m_ and m_.group(1) not in tried:
-            queue.insert(0, m_.group(1))               # Google names the replacement model in the error
+        m_ = _re.findall(r"models/([A-Za-z0-9.\-]+)", last)
+        if r.status_code == 404 and m_ and m_[-1] not in tried:
+            queue.insert(0, m_[-1])                    # Google names the replacement model last in the error
         if not discovered and r.status_code in (404, 429):
             discovered = True
             try:
                 queue += _gemini_models(key, _rq)
             except Exception:
                 pass
-    raise _LLMError(last)
+    raise _LLMError(last + "  [tried: " + ", ".join(trail) + "]")
 
 
 def chat_answer(history):
@@ -2284,7 +2285,7 @@ def chat_answer(history):
                 txt += "\n\n**Pages the answer is based on:**\n" + "\n".join(f"- [{t}]({u})" for t, u in srcs)
             return txt, "ai"
         except Exception as e:
-            why = str(e)[:200] if isinstance(e, (_LLMError, RuntimeError)) else type(e).__name__
+            why = str(e)[:420] if isinstance(e, (_LLMError, RuntimeError)) else type(e).__name__
             st.session_state["llm_err"] = why
             return _BUYER_FALLBACK + f"\n\n_(Live search was not available: {why})_", "basic"
     built = assistant_reply(latest, prior_q)
@@ -2349,4 +2350,4 @@ with tab3:
 
 
 st.markdown('<div class="foot">Figures are estimates for comparing routes, built from published plant data and prices. '
-            'Check the sources above before using them for a decision. App version: 8 Dec 2026, build D.</div>', unsafe_allow_html=True)
+            'Check the sources above before using them for a decision. App version: 8 Dec 2026, build E.</div>', unsafe_allow_html=True)
