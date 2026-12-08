@@ -1163,11 +1163,191 @@ def _with_memory(question, prior):
     return prev + " " + question
 
 
+import difflib as _dl
+
+
+def _crops_in(q):
+    out = []
+    for name in FEEDSTOCKS:
+        words = [x for x in name.lower().split() if x not in _STOP_WORDS] + _EXTRA_ALIAS.get(name, []) + [name.lower()]
+        if any(_re.search(r"\b" + _re.escape(x) + r"\b", q) for x in words):
+            out.append(name)
+    return out
+
+
+def _calc(c, fc=None, tr=None, ex=None, tx=None):
+    """Profit and net CO2 per tonne for every route of residue c, using the sidebar inputs unless overridden.
+    For the selected residue it starts from `base` (so edited prices count); other residues use their default prices."""
+    fc = feed_cost if fc is None else fc
+    tr = transport if tr is None else tr
+    ex = extra if ex is None else ex
+    tx = tax if tx is None else tx
+    d = (base if c == feed else build_pathways(c)).copy()
+    rev = d["Yield"] * d["Price"] + d["Coprod"]
+    pre = rev - d["Capex"] * crf(DISCOUNT_RATE, PROJECT_LIFE) - d["Opex"] - fc - tr - ex
+    d["Profit"] = pre - pre.clip(lower=0) * tx / 100
+    d["CO2"] = d["Avoided"] - d["ProcEmis"]
+    return d
+
+
+def _best_for(c):
+    d = _calc(c)
+    d = d[d["Goal"].isin(goals)] if goals else d
+    return None if d.empty else d.sort_values("Profit", ascending=False).iloc[0]
+
+
+_VOCAB = set()
+for _n in FEEDSTOCKS:
+    _VOCAB.update(x for x in _n.lower().split() if len(x) >= 5)
+for _v in _EXTRA_ALIAS.values():
+    _VOCAB.update(x for x in _v if len(x) >= 5 and " " not in x)
+for _r, _ws in _ROUTE_WORDS:
+    _VOCAB.update(x for x in _ws if len(x) >= 5 and " " not in x)
+_VOCAB.update(["profit", "carbon", "residue", "compare", "highest", "lowest", "ranking", "emissions", "transport", "calorific",
+               "retention", "negative", "explain", "assumption", "sources", "biochar", "pellets", "ethanol", "optimizer", "farmer",
+               "cheapest", "profitable", "difference", "better", "heating", "electricity", "digestion", "pyrolysis"])
+
+
+_PROTECT = {"what", "whats", "with", "when", "where", "which", "that", "this", "have", "does", "than", "them", "then", "there", "about", "best",
+            "cost", "show", "tell", "most", "much", "like", "make", "from", "into", "will", "your", "tool", "data", "more", "less", "some", "rice", "corn"}
+for _n in FEEDSTOCKS:
+    _VOCAB.update(x for x in _n.lower().split() if len(x) >= 4)
+
+
+def _fix_typos(q):
+    out = []
+    for t in q.split(" "):
+        if len(t) >= 4 and t.isalpha() and t not in _VOCAB and t not in _PROTECT:
+            m = _dl.get_close_matches(t, list(_VOCAB), n=1, cutoff=0.8 if len(t) >= 5 else 0.85)
+            out.append(m[0] if m else t)
+        else:
+            out.append(t)
+    return " ".join(out)
+
+
+_EXPLAIN = ("wat is", "wht is", "what is", "what are", "what s", "whats", "meaning", " mean", "explain", "define", "tell me about", "how does", "how do ", "why ")
+_CONCEPTS = [
+    (("pellet",), "**Pellets** are biomass (like straw) crushed and pressed into small hard pieces. Power plants and factories burn them in place of part of their coal. "
+                  "In this tool the pellet price is tied to the Ministry of Power benchmark of ₹2.27 per 1000 kcal, so a residue with higher heating value earns more per tonne."),
+    (("pyrolysis", "biochar"), "**Slow pyrolysis** heats residue to about 500 °C with very little air. Instead of burning, it turns into **biochar**, a black carbon-rich solid. "
+                  "Put in soil, much of that carbon stays locked away for a long time, which is why this route is counted as carbon storage. The tool assumes 80 % of the stored carbon stays permanent."),
+    (("cbg", "biogas", "anaerobic", "digestion", "bio cng"), "**Anaerobic digestion** lets microbes break down residue without air, producing biogas. Cleaning it gives **CBG** (compressed biogas), a fuel like CNG. "
+                  "The left-over slurry is sold as manure. The tool uses the yield of an Indian paddy-straw plant, so the route is shown only for residues with such data."),
+    (("2g", "second generation", "cellulosic", "what is ethanol"), "**2G (cellulosic) ethanol** is ethanol made from the tough cellulose in residues like straw, not from sugar or grain. "
+                  "It needs enzymes and large plants, such as IOCL Panipat. Enzyme and chemical costs are not in the tool, so its profit is probably too high."),
+    (("combustion", "biomass power", "electricity"), "**Combustion for power** burns residue in a boiler to make steam that turns a turbine. The tool counts the net units (kWh) after the plant's own use, "
+                  "sells them at the Punjab tariff, and counts the CO₂ saved by replacing grid electricity."),
+    (("dry residue", "dry basis", "dry tonne", "per tonne"), "**Per tonne of dry residue** means one tonne of the residue after removing its moisture. All yields and results in the tool are on this basis, so wet straw from the field weighs more."),
+    (("heating value", "hhv", "calorific"), "**Heating value** (HHV) is the heat released when 1 kg of dry residue burns, in MJ/kg. Higher means more energy, so better for pellets and power."),
+    (("capital charge", "crf", "capex", "capital cost"), "**Capital charge** spreads the cost of building the plant over 20 years at a 10 % rate, giving a yearly cost per tonne of residue processed. It is subtracted from sales to find profit."),
+    (("pareto", "optimizer", "optimiser", "optimize", "optimise", "second tab", "tab 2", "trade off", "trade-off"), "**Optimize the mix** (second tab) splits your residue between routes. It uses linear programming to find the split with the most profit "
+                  "for each CO₂ target, and plots the options as a profit-versus-CO₂ curve (a Pareto curve). The priority slider picks a point on it."),
+    (("net co2", "co2 avoided", "carbon dioxide avoided"), None),
+]
+
+
+def _concept_reply(q, question_l):
+    # Dynamic explanations that use the current numbers
+    if " biochar" in q and any(w in q for w in ("negative", "loss", "losing", "not profitable", "why")) and " profit" in q:
+        r = df_all[df_all["Pathway"] == "Slow pyrolysis (biochar)"].iloc[0]
+        sign = "negative" if r["Profit (Rs/t)"] < 0 else "positive"
+        return (f"For **{feed}** at your inputs, biochar profit is **{_rs(r['Profit (Rs/t)'])} per tonne ({sign})**. "
+                f"Sales are {_rs(r['Revenue (Rs/t)'])} per tonne of residue (yield {r['Yield'] * 100:.1f} % x ₹{r['Price']:,.0f} per tonne biochar). "
+                f"Costs are {_rs(r['Opex'])} processing + {_rs(feed_cost)} residue + {_rs(transport + extra)} your transport and other costs. "
+                "Only a part of each tonne becomes biochar, so sales stay small next to the cost of the residue. "
+                "The ₹12,000/t biochar price is an assumption, so this route's money result is the least certain; its strength is CO₂ storage, not profit.")
+    if any(w in q for w in (" co2", "carbon dioxide", "emission")) and any(w in q for w in ("explain", "what is", "what are", "mean", "simple", "understand")) \
+            and not any(w in q for w in ("which", "highest", "lowest", "best", "rank")):
+        b = df_all.sort_values("Profit (Rs/t)", ascending=False).iloc[0]
+        return ("**Net CO₂ avoided** = CO₂ the product saves - CO₂ the process emits, per tonne of dry residue. "
+                "Pellets, power, biogas and ethanol save CO₂ by replacing coal, grid electricity or fossil fuel. Biochar counts the carbon it locks away in soil.\n\n"
+                f"Example, **{b['Pathway']}** for {feed}: saves {b['Avoided']:,.0f} kg, process emits {b['ProcEmis']:,.0f} kg, so net **{b['Net CO2 avoided (kg/t)']:,.0f} kg CO₂ per tonne**. "
+                "A bigger number is better for the climate.")
+    if any(w in q for w in ("weak point", "weak spot", "flaw", "drawback", "weakness")):
+        return ("**Weak points of these results:** " + _LIMITS_TEXT)
+    if any(w in q for w in ("farmer", "villager", "who can use", "who uses")) and any(w in q for w in ("benefit", "help", "use", "gain")):
+        return ("The tool shows, for a residue, what each route could earn per tonne and how much CO₂ it avoids, so a farmer group, FPO or small entrepreneur can see which use is worth exploring "
+                "before talking to buyers or plant owners. It does not find buyers; for that, ask an aggregator, a pellet maker or the nearest biogas or power plant.")
+    if not any(e in question_l for e in _EXPLAIN) or any(w in q for w in (" profit", "how much", "earn", " price")):
+        return None
+    for keys, text in _CONCEPTS:
+        if text and any(k in q for k in keys):
+            return text
+    return None
+
+
+def _num_after(text, words):
+    m = _re.search(r"(?:" + "|".join(words) + r")\D{0,18}?(\d+(?:\.\d+)?)", text)
+    return float(m.group(1)) if m else None
+
+
+def _smart_reply(question, q, crops, route, hit):
+    ql = _re.sub(r"(?<=\d),(?=\d{3})", "", question.lower())
+    # what-if
+    if hit("what if", "if i ", "suppose", "if the ", "if my ", "when the cost", "reduce", "increase", "drops to", "rises to"):
+        fc = _num_after(ql, ["residue cost", "feed cost", "feedstock cost", "delivered cost", "residue price", "cost of residue", "straw cost", "residue"])
+        tr = _num_after(ql, ["transport"])
+        tx = _num_after(ql, ["tax"])
+        if fc is not None or tr is not None or tx is not None:
+            c = crops[0] if crops else feed
+            a, b = _calc(c), _calc(c, fc, tr, None, tx)
+            ch = [x for x in [("residue cost", fc, feed_cost), ("transport", tr, transport), ("tax", tx, tax)] if x[1] is not None]
+            head = ", ".join(f"{n} {_rs(v) if n != 'tax' else str(v) + ' %'} (now {_rs(o) if n != 'tax' else str(o) + ' %'})" for n, v, o in ch)
+            lines = [f"- {r_['Pathway']}: {_rs(r_['Profit'])} -> **{_rs(n_['Profit'])}** per tonne" for (_, r_), (_, n_) in zip(a.iterrows(), b.iterrows())]
+            top = b[b["Goal"].isin(goals)].sort_values("Profit", ascending=False) if goals else b
+            tail = f"\n\nTop route by profit then: **{top.iloc[0]['Pathway']}** ({_rs(top.iloc[0]['Profit'])}/t)." if len(top) else ""
+            return f"**What if, for {c}:** {head}. Profit per tonne of dry residue (other inputs as in the sidebar):\n" + "\n".join(lines) + tail
+    # compare two residues
+    if len(crops) >= 2 and hit("compare", " vs ", "versus", "difference", "better", "or ", "between", "and "):
+        two = crops[:3]
+        rows = [("Heating value (MJ/kg)", lambda f: f"{f['hhv']:g}"), ("Carbon fraction", lambda f: f"{f['c_frac'] * 100:.1f} %"),
+                ("Biochar yield", lambda f: f"{f['biochar_yield'] * 100:.1f} %"), ("Carbon kept in biochar", lambda f: f"{f['ret_c'] * 100:.1f} %"),
+                ("Ethanol (L/t)", lambda f: f"{f['etoh_l']:g}" if f["etoh_l"] else "not shown"),
+                ("CBG (kg/t)", lambda f: f"{f['cbg_kg']:g}" if f["cbg_kg"] else "not shown")]
+        t = "| | " + " | ".join(two) + " |\n|---|" + "---|" * len(two) + "\n"
+        for lab, fn in rows:
+            t += f"| {lab} | " + " | ".join(fn(FEEDSTOCKS[c]) for c in two) + " |\n"
+        bs = [_best_for(c) for c in two]
+        t += "| Top route by profit | " + " | ".join(b["Pathway"] if b is not None else "-" for b in bs) + " |\n"
+        t += "| Its profit (₹/t) | " + " | ".join(_rs(b["Profit"]) if b is not None else "-" for b in bs) + " |\n"
+        t += "| Its net CO₂ avoided (kg/t) | " + " | ".join(f"{b['CO2']:,.0f}" if b is not None else "-" for b in bs) + " |\n"
+        return "**Comparison** (profit is per tonne, using your sidebar costs):\n\n" + t
+    # ranking of residues
+    if hit("which crop", "which residue", "which one", "rank", "ranking", "most profitable", "best crop", "best residue", "top residue", "all residues", "all crops", "each residue", "every residue", "compare residues", "compare crops") \
+            or (hit("most", "highest", "lowest", "least", "cheapest") and hit("profit", "earn", "co2", "carbon dioxide", "emission", "climate")):
+        low = hit("lowest", "least", "cheapest", "worst")
+        co2 = hit(" co2", "carbon dioxide", "emission", "climate") and not hit("profit", "earn")
+        res = []
+        for c in FEEDSTOCKS:
+            d = _calc(c)
+            if route:
+                d = d[d["Pathway"] == route]
+            elif goals:
+                d = d[d["Goal"].isin(goals)]
+            if d.empty:
+                continue
+            col = "CO2" if co2 else "Profit"
+            r_ = d.sort_values(col, ascending=False).iloc[0]
+            res.append((c, r_))
+        if not res:
+            return None
+        col = "CO2" if co2 else "Profit"
+        res.sort(key=lambda t: t[1][col], reverse=not low)
+        what = "net CO₂ avoided" if co2 else "profit"
+        scope = f"the **{route}** route" if route else "each residue's best route"
+        lines = [f"{i + 1}. {c}: {_rs(r_['Profit'])}/t profit, {r_['CO2']:,.0f} kg CO₂/t" + ("" if route else f" ({r_['Pathway']})") for i, (c, r_) in enumerate(res)]
+        return (f"**Residues by {what}** ({'lowest' if low else 'highest'} first), {scope}, at your sidebar costs and goals:\n" + "\n".join(lines) +
+                "\n\nCaution: biochar price and ethanol costs are weak points, so check the route caveats before relying on a ranking.")
+    return None
+
+
 def assistant_reply(question, prior=()):
     question = _with_memory(question, list(prior))
-    q = " " + _re.sub(r"[^a-z0-9₹%. ]", " ", question.lower()) + " "
+    q = " " + _re.sub(r"[^a-z0-9₹%. ]", " ", question.lower().replace("₂", "2")) + " "
     q = _re.sub(r"\s+", " ", q)
+    q = _fix_typos(q)
     crop = _crop_in(q)
+    crops = _crops_in(q)
     sel = feed
     hit = lambda *ws: any(wd in q for wd in ws)
 
@@ -1192,14 +1372,22 @@ def assistant_reply(question, prior=()):
         rows = [ln for ln in _ROWS.strip().split("\n") if "assumption" in ln.split("|")[3].lower()]
         names = [ln.split("|")[1].strip() + ": " + ln.split("|")[2].strip() for ln in rows]
         return "**Still assumptions** (placeholders without a firm source):\n" + "\n".join("- " + n for n in names) + "\n\nAll other values have a source in the sources table."
-    if hit("how is profit", "how do you calculate", "how is it calculated", "formula", "how profit", "calculated", "calculate profit", "capex", "capital charge"):
+    if hit("how is profit", "how do you calculate", "how is it calculated", "formula", "how profit", "calculated", "calculate profit"):
         return ("**Profit per tonne** = product sales + co-product income - capital charge - operating cost - residue cost - your transport - your other expenses - tax. "
                 "The capital charge spreads plant cost over 20 years at 10 %. Tax applies only to positive profit. "
                 "**Net CO₂ avoided** = emissions avoided by the product - emissions of the process. Open **How each pathway was calculated** at the bottom for each route.")
-    if hit("accuracy", "accurate", "limitation", "uncertain", "reliable", "error", "weakness", "how correct", "trust"):
+    if hit("accuracy", "accurate", "weak point", "limitation", "uncertain", "reliable", "error", "weakness", "how correct", "trust"):
         return ("Main limits: biochar price is an assumption; ethanol costs leave out enzymes and chemicals, so ethanol profit is probably too high; "
                 "biochar carbon varies by about ±20 % between studies; some values are from a different region than India. "
                 "Each is flagged in the sources table. Use the results to compare routes, not as a quote.")
+    _cr = _concept_reply(q, question.lower())
+    if _cr:
+        return _cr
+    route = next((r for r, ws in _ROUTE_WORDS if any(wd in q for wd in ws)), None)
+    if not _param_in(q) and not (" carbon " in q and "carbon dioxide" not in q):
+        _sm = _smart_reply(question, q, crops, route, hit)
+        if _sm:
+            return _sm
     key = _param_in(q)
     if key is None and hit("which crop", "highest", "lowest") and " carbon " in q:
         key = "carbon fraction"
@@ -1419,8 +1607,11 @@ def _call_gemini(key, model, system, history):
         if mdl in tried:
             continue
         tried.append(mdl)
+        bd = dict(body)
+        if "2.5" in mdl and "pro" not in mdl:
+            bd["generationConfig"] = {**body["generationConfig"], "thinkingConfig": {"thinkingBudget": 0}}
         r = _rq.post(f"https://generativelanguage.googleapis.com/v1beta/models/{mdl}:generateContent",
-                     headers={"x-goog-api-key": key, "content-type": "application/json"}, json=body, timeout=30)
+                     headers={"x-goog-api-key": key, "content-type": "application/json"}, json=bd, timeout=(10, 55))
         if r.status_code == 200:
             cands = r.json().get("candidates", [])
             text = "".join(p.get("text", "") for p in (cands[0].get("content", {}).get("parts", []) if cands else [])).strip()
@@ -1466,7 +1657,7 @@ with tab3:
         st.caption("AI assistant. It answers from this app's own numbers and sources and remembers the conversation. "
                    "Answers use the inputs you had set when you asked. AI can make mistakes, so check the sources table for anything important.")
     else:
-        st.caption("Basic mode: answers come from this app's built-in data. Add an API key in the app's secrets to switch on the AI assistant.")
+        st.caption("Built-in assistant. It answers from this app's own numbers and sources: ask it to compare residues, rank them by profit or CO₂, try \"what if residue cost is 2000\", or explain any term in simple words.")
     if "chat_msgs" not in st.session_state:
         st.session_state["chat_msgs"] = []
     _sug = ["Which route is best for my residue, and why?", "Explain the CO₂ numbers in simple words",
