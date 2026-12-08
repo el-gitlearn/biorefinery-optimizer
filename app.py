@@ -2349,4 +2349,4 @@ with tab3:
 
 
 st.markdown('<div class="foot">Figures are estimates for comparing routes, built from published plant data and prices. '
-            'Check the sources above before using them for a decision.</div>', unsafe_allow_html=True)
+            'Check the sources above before using them for a decision. App version: 8 Dec 2026, build D.</div>', unsafe_allow_html=True)
