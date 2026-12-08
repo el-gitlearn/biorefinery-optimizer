@@ -1144,7 +1144,27 @@ def _sources_for(crop, key):
     return out
 
 
-def assistant_reply(question):
+_FOLLOW_CUES = ("and ", "what about", "how about", "same for", "same with", "also ", "then ", "what of", "and for", "compare with", "versus", " vs ")
+
+
+def _with_memory(question, prior):
+    """If the question is a short follow-up ("what about cashew?"), borrow the topic of the last question."""
+    ql = question.lower().strip()
+    if not prior or len(ql.split()) > 8 or not any(ql.startswith(c) or c in ql for c in _FOLLOW_CUES):
+        return question
+    if _param_in(" " + ql + " ") or any(wd in ql for _, ws in _ROUTE_WORDS for wd in ws):
+        return question
+    prev = next((p for p in reversed(prior) if _param_in(" " + p.lower() + " ") or any(wd in p.lower() for _, ws in _ROUTE_WORDS for wd in ws)), None)
+    if prev is None:
+        return question
+    for name in FEEDSTOCKS:
+        for wd in [x for x in name.lower().split() if x not in _STOP_WORDS] + _EXTRA_ALIAS.get(name, []) + [name.lower()]:
+            prev = _re.sub(r"\b" + _re.escape(wd) + r"\b", " ", prev, flags=_re.I)
+    return prev + " " + question
+
+
+def assistant_reply(question, prior=()):
+    question = _with_memory(question, list(prior))
     q = " " + _re.sub(r"[^a-z0-9₹%. ]", " ", question.lower()) + " "
     q = _re.sub(r"\s+", " ", q)
     crop = _crop_in(q)
@@ -1370,6 +1390,7 @@ def _call_llm(settings, system, history):
 def chat_answer(history):
     """history: list of {'role','content'}, last item is the new user message. Returns (text, mode)."""
     latest = history[-1]["content"]
+    prior_q = [m["content"] for m in history[:-1] if m["role"] == "user"]
     settings = _llm_settings()
     if settings:
         turns = history[-12:]
@@ -1379,8 +1400,8 @@ def chat_answer(history):
             system = _SYSTEM_PROMPT + "\nDATA (the only source of tool numbers):\n" + _llm_context(latest)
             return _call_llm(settings, system, turns), "ai"
         except Exception:
-            return assistant_reply(latest) + "\n\n_(The AI service did not respond, so this answer comes from the built-in data.)_", "basic"
-    return assistant_reply(latest), "basic"
+            return assistant_reply(latest, prior_q) + "\n\n_(The AI service did not respond, so this answer comes from the built-in data.)_", "basic"
+    return assistant_reply(latest, prior_q), "basic"
 
 
 with tab3:
