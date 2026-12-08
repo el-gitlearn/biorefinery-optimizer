@@ -1711,193 +1711,9 @@ def _needs_text(intent):
             "param_value": "Which value do you want: heating value, carbon fraction, biochar yield, ethanol yield or biogas yield?"}.get(intent)
 
 
-
-# ---------------------------------------------------------------
-# Reasoning layer: answers that need working things out, not just looking them up.
-# All numbers are computed from the same model as the results tab.
-# ---------------------------------------------------------------
-def _routes_in(q):
-    found = []
-    for r, ws in _ROUTE_WORDS:
-        pos = [q.find(wd) for wd in ws if q.find(wd) >= 0]
-        if pos:
-            found.append((min(pos), r))
-    return [r for _, r in sorted(found)]
-
-
-def _short(r):
-    return {"Pelletization": "pellets", "Combustion for power": "biomass power", "Anaerobic digestion (CBG)": "biogas (CBG)",
-            "Slow pyrolysis (biochar)": "biochar", "Cellulosic ethanol (2G)": "2G ethanol"}.get(r, r)
-
-
-def _parts(c, route):
-    b = base if c == feed else build_pathways(c)
-    rr = b[b["Pathway"] == route]
-    if rr.empty:
-        return None
-    r = rr.iloc[0]
-    rev = r["Yield"] * r["Price"] + r["Coprod"]
-    cap = r["Capex"] * crf(DISCOUNT_RATE, PROJECT_LIFE)
-    pre = rev - cap - r["Opex"] - feed_cost - transport - extra
-    tx = max(pre, 0) * tax / 100
-    return {"rev": rev, "cap": cap, "opex": r["Opex"], "feed": feed_cost, "other": transport + extra, "pre": pre, "tax": tx, "profit": pre - tx,
-            "co2": r["Avoided"] - r["ProcEmis"], "avoided": r["Avoided"], "proc": r["ProcEmis"]}
-
-
-def _no_route(c, route):
-    f = FEEDSTOCKS[c]
-    return (route == "Cellulosic ethanol (2G)" and not f["etoh_l"]) or (route == "Anaerobic digestion (CBG)" and not f["cbg_kg"])
-
-
-def _breakdown(c, route):
-    if _no_route(c, route):
-        return f"The {route} route is not shown for **{c}** because no plant-scale data was found for it."
-    p = _parts(c, route)
-    costs = {"capital charge": p["cap"], "operating cost": p["opex"], "residue cost": p["feed"]}
-    if p["other"]:
-        costs["your transport and other costs"] = p["other"]
-    big = max(costs, key=costs.get)
-    txt = (f"**How {_short(route)} profit is made up for {c}** (per tonne of dry residue):\n"
-           f"- Sales: {_rs(p['rev'])}\n- Capital charge: -{_rs(p['cap'])}\n- Operating cost: -{_rs(p['opex'])}\n- Residue cost: -{_rs(p['feed'])}\n")
-    if p["other"]:
-        txt += f"- Your transport and other costs: -{_rs(p['other'])}\n"
-    if p["tax"]:
-        txt += f"- Tax: -{_rs(p['tax'])}\n"
-    txt += f"- **Profit: {_rs(p['profit'])}**\n\nThe biggest cost is the {big} ({_rs(costs[big])}). "
-    txt += (f"Sales cover all costs by {_rs(p['profit'])}." if p["profit"] >= 0 else f"Sales fall short of costs by {_rs(-p['profit'])}.")
-    txt += f" Net CO₂: {p['avoided']:,.0f} kg avoided - {p['proc']:,.0f} kg emitted = {p['co2']:,.0f} kg per tonne."
-    return txt + "\n\n_Caution:_ " + _ROUTE_CAVEAT[route]
-
-
-def _why_top(c):
-    d = _calc(c)
-    d = d[d["Goal"].isin(goals)] if goals else d
-    d = d.sort_values("Profit", ascending=False)
-    if len(d) < 2:
-        return None
-    a, b = d.iloc[0]["Pathway"], d.iloc[1]["Pathway"]
-    pa, pb = _parts(c, a), _parts(c, b)
-    diffs = {"sales": pa["rev"] - pb["rev"], "capital charge": pb["cap"] - pa["cap"], "operating cost": pb["opex"] - pa["opex"]}
-    key = max(diffs, key=lambda k: abs(diffs[k]))
-    word = {"sales": "higher sales", "capital charge": "a lower capital charge", "operating cost": "a lower operating cost"}[key]
-    return (f"For **{c}**, **{_short(a)}** comes first on profit ({_rs(pa['profit'])}/t) ahead of {_short(b)} ({_rs(pb['profit'])}/t). "
-            f"The biggest reason is {word}: {_rs(abs(diffs[key]))} per tonne in its favour. "
-            f"Sales are {_rs(pa['rev'])} against {_rs(pb['rev'])}, capital charge {_rs(pa['cap'])} against {_rs(pb['cap'])}, operating cost {_rs(pa['opex'])} against {_rs(pb['opex'])}; "
-            f"the residue cost ({_rs(feed_cost)}) is the same for both. On CO₂ it avoids {pa['co2']:,.0f} kg net per tonne against {pb['co2']:,.0f} kg.")
-
-
-def _breakeven(c, routes):
-    lines = []
-    for r in routes:
-        if _no_route(c, r):
-            continue
-        p = _parts(c, r)
-        be = feed_cost + p["pre"]
-        if be >= 0:
-            lines.append(f"- {_short(r)}: profitable while the delivered residue cost is below **{_rs(be)} per tonne** (you have {_rs(feed_cost)} set)")
-        else:
-            lines.append(f"- {_short(r)}: loses money even if the residue were free (shortfall {_rs(-be)} per tonne before residue cost)")
-    if not lines:
-        return None
-    return f"**Break-even residue cost for {c}** (other inputs as in the sidebar; tax does not change the break-even point):\n" + "\n".join(lines)
-
-
-def _annual(c, n):
-    d = _calc(c)
-    d = d[d["Goal"].isin(goals)] if goals else d
-    lines = [f"- {_short(r['Pathway'])}: {_rs(r['Profit'] * n)} profit a year, {r['CO2'] * n / 1000:,.0f} t CO₂ avoided a year" for _, r in d.sort_values("Profit", ascending=False).iterrows()]
-    return f"**For {n:,.0f} tonnes of dry {c} a year** (your sidebar costs and goals):\n" + "\n".join(lines)
-
-
-def _recommend(c, want):
-    d = _calc(c)
-    d = d[d["Goal"].isin(goals)] if goals else d
-    if d.empty:
-        return None
-    bp, bc = d.sort_values("Profit", ascending=False).iloc[0], d.sort_values("CO2", ascending=False).iloc[0]
-    if bp["Pathway"] == bc["Pathway"]:
-        return (f"For **{c}**, **{_short(bp['Pathway'])}** is best on both profit ({_rs(bp['Profit'])}/t) and CO₂ ({bp['CO2']:,.0f} kg/t), so there is no trade-off to make. "
-                "Caution: " + _ROUTE_CAVEAT[bp["Pathway"]])
-    first, second = (bc, bp) if want == "co2" else (bp, bc)
-    return (f"For **{c}**, if {'climate benefit' if want == 'co2' else 'profit'} matters most, choose **{_short(first['Pathway'])}** "
-            f"({_rs(first['Profit'])}/t, {first['CO2']:,.0f} kg CO₂/t). The alternative is **{_short(second['Pathway'])}** ({_rs(second['Profit'])}/t, {second['CO2']:,.0f} kg CO₂/t). "
-            f"Choosing {_short(first['Pathway'])} instead of {_short(second['Pathway'])} changes profit by {_rs(first['Profit'] - second['Profit'])} per tonne and CO₂ by {first['CO2'] - second['CO2']:+,.0f} kg per tonne. "
-            "To split the residue between both, use the **Optimize the mix** tab. Caution: " + _ROUTE_CAVEAT[first["Pathway"]])
-
-
-def _compare_routes(c, routes):
-    rows = []
-    for r in routes:
-        if _no_route(c, r):
-            rows.append(f"- {_short(r)}: not shown for {c} (no plant-scale data)")
-            continue
-        p = _parts(c, r)
-        rows.append(f"- {_short(r)}: {_rs(p['profit'])} profit per tonne, {p['co2']:,.0f} kg net CO₂ per tonne")
-    ok = [(r, _parts(c, r)) for r in routes if not _no_route(c, r)]
-    verdict = ""
-    if len(ok) >= 2:
-        hp = max(ok, key=lambda t: t[1]["profit"]); hc = max(ok, key=lambda t: t[1]["co2"])
-        verdict = (f"\n\n**{_short(hp[0])}** is better on profit" + (f" and on CO₂." if hp[0] == hc[0] else f", while **{_short(hc[0])}** is better on CO₂."))
-    return f"**{' vs '.join(_short(r) for r in routes)} for {c}** (per tonne of dry residue, your sidebar costs):\n" + "\n".join(rows) + verdict
-
-
-_WHY_ONLY = _re.compile(r"^(why|why so|why is that|how come|explain( that| more)?|elaborate|tell me more|more details?|go on|and why|reason)\??$")
-
-
-def _reason(raw, q, crops, route, prior):
-    ql = _re.sub(r"(?<=\d),(?=\d{3})", "", raw.lower()).strip()
-    c = crops[0] if crops else feed
-    routes = _routes_in(q)
-    last_route = None
-    for p in reversed(prior):
-        r_ = _routes_in(" " + _norm(p) + " ")
-        if r_:
-            last_route = r_[-1]
-            break
-    if _WHY_ONLY.match(ql) and prior:
-        return _breakdown(c, last_route) if last_route else _why_top(c)
-    if _re.search(r"break ?even|unprofitable|stop being profitable|maximum (residue )?cost|how much can i (pay|spend)|highest (price|cost) i can|at what (residue )?(cost|price)|up to what (price|cost)", ql):
-        return _breakeven(c, routes or [r for r, _ in _ROUTE_WORDS])
-    m = _re.search(r"(\d+(?:\.\d+)?)\s*(?:tonnes?|tons?|tonne|mt\b|t\b)", ql)
-    if m and not _re.search(r"what if|if i |suppose|transport|tax", ql) and float(m.group(1)) >= 1:
-        return _annual(c, float(m.group(1)))
-    if len(routes) >= 2 and not _re.search(r"which residue|which crop|rank", ql):
-        return _compare_routes(c, routes)
-    if routes and _re.search(r"break ?down|break up|breakup|made up|make up|components|cost structure|where does .* (money|profit)|how is .* (profit|money) (made|formed)|what costs|costs? (of|in) ", ql):
-        return _breakdown(c, routes[0])
-    if _re.search(r"\b(why)\b.*\b(best|top|first|wins?|win|highest|more profit|most profit|better|ahead)\b", ql) and not _re.search(r"co2|negative|loss", ql):
-        if routes:
-            d_ = _calc(c)
-            d_ = d_[d_["Goal"].isin(goals)] if goals else d_
-            top = d_.sort_values("Profit", ascending=False).iloc[0]["Pathway"] if not d_.empty else None
-            return _breakdown(c, routes[0]) if routes[0] != top else _why_top(c)
-        return _why_top(c)
-    if crops and crops[0] != feed and _re.search(r"\b(best|top|better|which) (route|option|way|use|pathway)\b|\bbest for\b|\bwhat should i do\b", ql) and not routes:
-        b_ = _best_for(crops[0])
-        if b_ is not None:
-            d_ = _calc(crops[0])
-            d_ = d_[d_["Goal"].isin(goals)] if goals else d_
-            d_ = d_.sort_values("Profit", ascending=False)
-            nxt = f" Next is {_short(d_.iloc[1]['Pathway'])} ({_rs(d_.iloc[1]['Profit'])}/t)." if len(d_) > 1 else ""
-            return (f"For **{crops[0]}** at your sidebar costs and goals, the top route on profit is **{_short(b_['Pathway'])}**: {_rs(b_['Profit'])} per tonne and "
-                    f"{b_['CO2']:,.0f} kg net CO₂ avoided per tonne.{nxt} Caution: " + _ROUTE_CAVEAT[b_["Pathway"]])
-    if _re.search(r"\bi (want|prefer|care|need|would like)\b|\bmy priority\b|\bpriority is\b|\bfocus on\b|\bmost important\b", ql) and not routes:
-        want = "co2" if _re.search(r"co2|climate|carbon|environment|green|planet|emission|nature", ql) else ("profit" if _re.search(r"profit|money|income|earn|cash", ql) else None)
-        if want:
-            return _recommend(c, want)
-    return None
-
-
-def assistant_reply(question, prior=(), _depth=0):
+def assistant_reply(question, prior=()):
     prior = list(prior)
     raw = question
-    if _depth == 0:
-        _parts_q = [p.strip() for p in _re.split(r"\?|;|\balso tell me\b|\band also\b", raw) if len(p.split()) >= 3]
-        if 2 <= len(_parts_q) <= 3:
-            outs = []
-            for p_ in _parts_q:
-                outs.append(f"**{p_.strip().capitalize()}?**\n" + assistant_reply(p_, prior, 1).split("\n\n_You could also ask:_")[0])
-            return "\n\n".join(outs)
     question = _with_memory(question, prior)
     q = " " + _re.sub(r"\s+", " ", _re.sub(r"[^a-z0-9₹%. ]", " ", question.lower().replace("₂", "2"))) + " "
     q = _fix_typos(q)
@@ -1913,13 +1729,6 @@ def assistant_reply(question, prior=(), _depth=0):
                 "try what-if costs, and show where the numbers come from. What would you like to know?")
     if any(k in q for k in _NOT_ADDED) and kw_ok:
         return kw
-    _rs_ = _reason(raw, q, crops, _route_word(q)[0], prior)
-    if _rs_:
-        return _rs_
-    if sure and intent == "why_best" and not _route_word(q)[0] and _re.search(r"\b(why|reason|how come|explain)\b", question.lower()):
-        _w = _why_top(crops[0] if crops else feed)
-        if _w:
-            return _w
     if len(crops) >= 2 and intent not in ("whatif", "param_value", "route_value"):
         return _keyword_reply(f"compare {crops[0]} and {crops[1]}", prior)
     specific = bool(_param_in(q)) or bool(_route_word(q)[0])
@@ -1969,7 +1778,6 @@ _SYSTEM_PROMPT = (
     "into value (pellets, biomass power, compressed biogas, biochar, 2G ethanol), showing profit and net CO2 avoided per tonne of dry residue, "
     "and an optimizer that splits residue between routes. Users are farmers, village groups, students, evaluators and planners, many of them beginners.\n\n"
     "HOW TO TALK:\n"
-    "- Start with the answer. Never open with praise, flattery or comments on the user's feelings or caution (no 'You are absolutely right', 'Great question', 'It sounds like...').\n"
     "- Sound like a helpful, knowledgeable person, not a menu. Understand what the user means even if the wording is loose, misspelt or incomplete; "
     "use the conversation so far to resolve words like 'it', 'that one' or 'and wheat?'.\n"
     "- Reply in the language the user writes in (English, Hindi, Kannada, Telugu, Tamil, Marathi, Hinglish, etc.), in simple words. Keep numbers and the names of routes and residues recognisable.\n"
@@ -2001,7 +1809,7 @@ def _llm_settings():
     if a:
         return ("anthropic", a, m or "claude-haiku-5-5")
     if g:
-        return ("gemini", g, m or "gemini-3.5-flash-lite")
+        return ("gemini", g, m or "gemini-2.5-flash")
     return None
 
 
@@ -2155,139 +1963,12 @@ def _is_simple(question, prior, reply):
     return True
 
 
-
-# ---------------------------------------------------------------
-# Finding buyers near the user (live web search through Gemini)
-# ---------------------------------------------------------------
-_BUY_WORDS = _re.compile(r"\b(buy|buys|buyer|buyers|buying|sell|selling|market|mandi|aggregator|aggregators|collect|collector|collection|purchase|purchaser|take my|takes|"
-                         r"pellet (maker|makers|unit|units|plant|plants)|biogas plant|cbg plant|power plant|distillery|ethanol plant|biochar|factory|factories|"
-                         r"distributor|distributors|dealer|dealers|trader|traders|supplier|suppliers|vendor|vendors)\b")
-_LOC_WORDS = _re.compile(r"\b(near|nearby|near by|around|close to|my village|my town|my district|my taluk|my area|my city|pincode|pin code|district|village|taluk|mandal|tehsil)\b|\b(in|at|from)\s+[a-z]{3,}")
-_NEAR_ME_ONLY = _re.compile(r"\b(near me|nearby|near by|around me|close to me|my area)\b")
-
-
-_BUY_Q = _re.compile(r"\b(who|where|which|whom|find|show|list|any|looking|need|want)\b.*\b(buy|buys|buyer|buyers|buying|sell|selling|take|takes|collect|collects|purchase|market|mandi|aggregator|aggregators|"
-                     r"plant|plants|distributor|distributors|dealer|dealers|trader|traders|supplier|suppliers|vendor|vendors|maker|makers|unit|units)\b|\b(buyer|buyers|aggregator|aggregators)\b")
-
-
-def _is_buyer_search(question):
-    ql = question.lower()
-    if _re.search(r"\b(what is|what are|explain|define|meaning)\b", ql):
-        return False
-    if _re.search(r"\b(profit|co2|heating value|yield|price of|cost of)\b", ql) and not _LOC_WORDS.search(ql):
-        return False
-    return bool(_BUY_Q.search(ql))
-
-
-def _has_place(question):
-    """True when the question names a place (not just 'near me')."""
-    ql = question.lower()
-    m = _re.search(r"\b(?:near|around|close to|in|at|from)\s+(?!me\b|my\b|here\b|the\b|this\b|a\b)([a-z][a-z .\-]{2,})", ql)
-    if m and m.group(1).strip() not in ("india",):
-        return True
-    return bool(_re.search(r"\b\d{6}\b", ql))
-
-
-_BUYER_FALLBACK = ("I cannot search for buyers right now, and this tool holds no verified list of buyers, so I will not name any. These routes are documented:\n"
-                   "- Pellets and biomass power: coal-based power plants buy pellets under the Ministry of Power co-firing policy (5 % pellets). The SAMARTH Mission FAQ says residue is sold through aggregators, "
-                   "e-market platforms or directly to pellet makers, with no guaranteed offtake.\n"
-                   "- Biogas (CBG): compressed biogas plants collect straw directly or through contractors.\n"
-                   "- Ethanol: 2G ethanol refineries collect straw within a few tens of kilometres.\n"
-                   "Ask your local agriculture department, the nearest biogas or pellet plant, or the SAMARTH Mission contacts listed in its FAQ, and confirm prices before you move any residue.")
-
-_BUYER_SYSTEM = (
-    "You help an Indian farmer, farmer group or small entrepreneur find who could take their crop residue near them. "
-    "Use Google Search to find REAL businesses and plants near the place the user names: pellet or briquette makers, biomass power plants, compressed biogas (CBG) plants, "
-    "2G ethanol plants, biochar makers, and residue aggregators or collection agencies. Match them to the residue and route the user mentions.\n"
-    "RULES:\n"
-    "1. Only name organisations that appear in the search results. Never invent a name, address, phone number, e-mail or price. Give a contact only if a search result shows it.\n"
-    "2. For each one give: name, what it does, the town or district, and what in the result suggests it takes residue. List at most 5, nearest first when you can tell.\n"
-    "3. If you cannot find any near the place, say so plainly, then say which larger town or district has some, and suggest the nearest agriculture office or the state biomass or bioenergy board.\n"
-    "4. End with one short caution: these come from public web pages, may be out of date, and the user must call and confirm demand, price and quality rules before moving any residue.\n"
-    "5. Reply in the user's language, in simple words. Keep it under 250 words. Do not give financial advice or promise a sale.")
-
-
-def _find_buyers(settings, history):
-    """Gemini with Google Search grounding. Returns (text, sources). Tries other models if one is retired. Raises on failure."""
-    import requests as _rq
-    provider, key, model = settings
-    if provider != "gemini":
-        raise _LLMError("search needs Gemini")
-    hdr = {"x-goog-api-key": key, "content-type": "application/json"}
-    contents = [{"role": "user" if m["role"] == "user" else "model", "parts": [{"text": m["content"]}]} for m in history[-6:]]
-    queue, tried, last, discovered, trail = [model, "gemini-3.5-flash-lite", st.session_state.get("gem_model")], [], "no reply", False, []
-    while queue and len(tried) < 5:
-        mdl = queue.pop(0)
-        if not mdl or mdl in tried:
-            continue
-        tried.append(mdl)
-        gc = {"maxOutputTokens": 900, "temperature": 0.2}
-        if "2.5" in mdl and "pro" not in mdl:
-            gc["thinkingConfig"] = {"thinkingBudget": 0}
-        body = {"system_instruction": {"parts": [{"text": _BUYER_SYSTEM}]}, "contents": contents, "tools": [{"google_search": {}}], "generationConfig": gc}
-        url = f"https://generativelanguage.googleapis.com/v1beta/models/{mdl}:generateContent"
-        r = _rq.post(url, headers=hdr, json=body, timeout=(10, 60))
-        if r.status_code == 400:                       # older models name the tool differently
-            body["tools"] = [{"google_search_retrieval": {}}]
-            r = _rq.post(url, headers=hdr, json=body, timeout=(10, 60))
-        trail.append(f"{mdl} -> {r.status_code}")
-        if r.status_code == 200:
-            cands = r.json().get("candidates", [])
-            text = "".join(p.get("text", "") for p in (cands[0].get("content", {}).get("parts", []) if cands else [])).strip()
-            if text:
-                st.session_state["gem_model"] = mdl
-                srcs, seen = [], set()
-                for ch in (cands[0].get("groundingMetadata", {}) or {}).get("groundingChunks", []) or []:
-                    w = ch.get("web") or {}
-                    u, t = w.get("uri"), w.get("title") or w.get("uri")
-                    if u and u not in seen:
-                        seen.add(u)
-                        srcs.append((t, u))
-                return text, srcs[:6]
-            last = f"{mdl}: empty reply"
-            continue
-        last = f"{mdl}: " + _clean_err(r, key)
-        if r.status_code in (401, 403) and "not found" not in last.lower():
-            break
-        m_ = _re.findall(r"models/([A-Za-z0-9.\-]+)", last)
-        if r.status_code == 404 and m_ and m_[-1] not in tried:
-            queue.insert(0, m_[-1])                    # Google names the replacement model last in the error
-        if not discovered and r.status_code in (404, 429):
-            discovered = True
-            try:
-                queue += _gemini_models(key, _rq)
-            except Exception:
-                pass
-    raise _LLMError(last + "  [tried: " + ", ".join(trail) + "]")
-
-
 def chat_answer(history):
     """history: list of {'role','content'}, last item is the new user message. Returns (text, mode).
     Simple questions are answered by the built-in assistant (no AI tokens); open-ended or complex ones go to the AI when it is available."""
     latest = history[-1]["content"]
     prior_q = [m["content"] for m in history[:-1] if m["role"] == "user"]
     settings = _llm_settings()
-    if _is_buyer_search(latest):
-        if not _has_place(latest) and not any(_has_place(p) for p in prior_q[-3:]):
-            return ("To look for buyers near you, tell me the village or town, the district and state (or the pincode), and which residue you have. "
-                    "For example: *Who buys rice straw near Sangrur, Punjab?*"), "basic"
-        if not settings:
-            return _BUYER_FALLBACK + "\n\n_(Live search was not available: no AI key is set in this app's secrets.)_", "basic"
-        if settings[0] != "gemini":
-            return _BUYER_FALLBACK + "\n\n_(Live search was not available: it needs a Gemini key, and this app is using a different one.)_", "basic"
-        if st.session_state.get("buyer_searches", 0) >= 8:
-            return _BUYER_FALLBACK + "\n\n_(Live search was not available: this chat used its 8 searches. Press Clear chat or reload the page to start again.)_", "basic"
-        try:
-            txt, srcs = _find_buyers(settings, history)
-            st.session_state["buyer_searches"] = st.session_state.get("buyer_searches", 0) + 1
-            txt += "\n\n_Found by live web search (Google). Not verified by this tool. Always call and confirm before you move any residue._"
-            if srcs:
-                txt += "\n\n**Pages the answer is based on:**\n" + "\n".join(f"- [{t}]({u})" for t, u in srcs)
-            return txt, "ai"
-        except Exception as e:
-            why = str(e)[:420] if isinstance(e, (_LLMError, RuntimeError)) else type(e).__name__
-            st.session_state["llm_err"] = why
-            return _BUYER_FALLBACK + f"\n\n_(Live search was not available: {why})_", "basic"
     built = assistant_reply(latest, prior_q)
     if not settings or _is_simple(latest, prior_q, built):
         return built, "basic"
@@ -2350,4 +2031,4 @@ with tab3:
 
 
 st.markdown('<div class="foot">Figures are estimates for comparing routes, built from published plant data and prices. '
-            'Check the sources above before using them for a decision. App version: 8 Dec 2026, build E.</div>', unsafe_allow_html=True)
+            'Check the sources above before using them for a decision.</div>', unsafe_allow_html=True)
