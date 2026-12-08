@@ -2254,19 +2254,23 @@ def chat_answer(history):
         if not _has_place(latest) and not any(_has_place(p) for p in prior_q[-3:]):
             return ("To look for buyers near you, tell me the village or town, the district and state (or the pincode), and which residue you have. "
                     "For example: *Who buys rice straw near Sangrur, Punjab?*"), "basic"
-        if settings and settings[0] == "gemini" and st.session_state.get("buyer_searches", 0) < 5:
+        if not settings:
+            return _BUYER_FALLBACK + "\n\n_(Live search was not available: no AI key is set in this app's secrets.)_", "basic"
+        if settings[0] != "gemini":
+            return _BUYER_FALLBACK + "\n\n_(Live search was not available: it needs a Gemini key, and this app is using a different one.)_", "basic"
+        if st.session_state.get("buyer_searches", 0) >= 8:
+            return _BUYER_FALLBACK + "\n\n_(Live search was not available: this chat used its 8 searches. Press Clear chat or reload the page to start again.)_", "basic"
+        try:
+            txt, srcs = _find_buyers(settings, history)
             st.session_state["buyer_searches"] = st.session_state.get("buyer_searches", 0) + 1
-            try:
-                txt, srcs = _find_buyers(settings, history)
-                txt += "\n\n_Found by live web search (Google). Not verified by this tool. Always call and confirm before you move any residue._"
-                if srcs:
-                    txt += "\n\n**Pages the answer is based on:**\n" + "\n".join(f"- [{t}]({u})" for t, u in srcs)
-                return txt, "ai"
-            except Exception as e:
-                why = str(e)[:200] if isinstance(e, (_LLMError, RuntimeError)) else type(e).__name__
-                st.session_state["llm_err"] = why
-                return _BUYER_FALLBACK + f"\n\n_(Live search was not available: {why})_", "basic"
-        return _BUYER_FALLBACK, "basic"
+            txt += "\n\n_Found by live web search (Google). Not verified by this tool. Always call and confirm before you move any residue._"
+            if srcs:
+                txt += "\n\n**Pages the answer is based on:**\n" + "\n".join(f"- [{t}]({u})" for t, u in srcs)
+            return txt, "ai"
+        except Exception as e:
+            why = str(e)[:200] if isinstance(e, (_LLMError, RuntimeError)) else type(e).__name__
+            st.session_state["llm_err"] = why
+            return _BUYER_FALLBACK + f"\n\n_(Live search was not available: {why})_", "basic"
     built = assistant_reply(latest, prior_q)
     if not settings or _is_simple(latest, prior_q, built):
         return built, "basic"
