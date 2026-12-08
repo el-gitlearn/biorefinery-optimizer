@@ -1798,19 +1798,28 @@ _SYSTEM_PROMPT = (
 
 
 def _llm_settings():
-    """Return (provider, key, model) from Streamlit secrets, or None."""
+    """List of (provider, key, model) from Streamlit secrets, in the order they are tried. Empty list when no key is set.
+    Secrets used: ANTHROPIC_API_KEY, GEMINI_API_KEY (+ optional LLM_MODEL), GROQ_API_KEY, CEREBRAS_API_KEY, OPENROUTER_API_KEY."""
     try:
         sec = st.secrets
-        a = str(sec.get("ANTHROPIC_API_KEY", "") or "").strip()
-        g = str(sec.get("GEMINI_API_KEY", "") or "").strip()
-        m = str(sec.get("LLM_MODEL", "") or "").strip()
+        def _g(k):
+            return str(sec.get(k, "") or "").strip()
+        keys = {n: _g(n + "_API_KEY") for n in ("ANTHROPIC", "GEMINI", "GROQ", "CEREBRAS", "OPENROUTER")}
+        m = _g("LLM_MODEL")
     except Exception:
-        return None
-    if a:
-        return ("anthropic", a, m or "claude-haiku-5-5")
-    if g:
-        return ("gemini", g, m or "gemini-2.5-flash")
-    return None
+        return []
+    out = []
+    if keys["ANTHROPIC"]:
+        out.append(("anthropic", keys["ANTHROPIC"], "claude-haiku-5-5"))
+    if keys["GEMINI"]:
+        out.append(("gemini", keys["GEMINI"], m or "gemini-3.5-flash-lite"))
+    if keys["GROQ"]:
+        out.append(("groq", keys["GROQ"], "openai/gpt-oss-120b"))
+    if keys["CEREBRAS"]:
+        out.append(("cerebras", keys["CEREBRAS"], "qwen-3.8-27b"))
+    if keys["OPENROUTER"]:
+        out.append(("openrouter", keys["OPENROUTER"], "openrouter/free"))
+    return out
 
 
 def _llm_context(latest):
@@ -1849,28 +1858,110 @@ def _llm_context(latest):
     return "\n".join(lines)
 
 
-def _call_llm(settings, system, history):
+_OPENAI_COMPAT = {
+    "groq": ("https://api.groq.com/openai/v1", ["openai/gpt-oss-120b", "qwen/qwen3.8-27b", "openai/gpt-oss-20b"]),
+    "cerebras": ("https://api.cerebras.ai/v1", ["qwen-3.8-27b", "gpt-oss-120b"]),
+    "openrouter": ("https://openrouter.ai/api/v1", ["openrouter/free"]),
+}
+
+
+def _call_anthropic(key, model, system, history):
     import requests as _rq
-    provider, key, model = settings
-    if provider == "anthropic":
-        body = {"model": model, "max_tokens": 700, "system": system,
-                "messages": [{"role": m["role"], "content": m["content"]} for m in history]}
-        tries = [{"x-api-key": key, "anthropic-version": "2023-06-01"},
-                 {"Authorization": "Bearer " + key, "anthropic-version": "2026-10-21"}]
-        last = None
-        for hd in tries:
-            r = _rq.post("https://api.anthropic.com/v1/messages", headers={**hd, "content-type": "application/json"}, json=body, timeout=45)
-            if r.status_code == 200:
-                parts = [b.get("text", "") for b in r.json().get("content", []) if b.get("type") == "text"]
-                text = "".join(parts).strip()
-                if text:
-                    return text
-                raise RuntimeError("empty reply")
-            last = r.status_code
-            if r.status_code not in (400, 401, 403):
-                break
-        raise RuntimeError(f"HTTP {last}")
-    return _call_gemini(key, model, system, history)
+    body = {"model": model, "max_tokens": 700, "system": system,
+            "messages": [{"role": m["role"], "content": m["content"]} for m in history]}
+    tries = [{"x-api-key": key, "anthropic-version": "2023-06-01"},
+             {"Authorization": "Bearer " + key, "anthropic-version": "2026-10-21"}]
+    last = None
+    for hd in tries:
+        r = _rq.post("https://api.anthropic.com/v1/messages", headers={**hd, "content-type": "application/json"}, json=body, timeout=45)
+        if r.status_code == 200:
+            parts = [b.get("text", "") for b in r.json().get("content", []) if b.get("type") == "text"]
+            text = "".join(parts).strip()
+            if text:
+                return text
+            raise _LLMError("anthropic: empty reply")
+        last = r.status_code
+        if r.status_code not in (400, 401, 403):
+            break
+    raise _LLMError(f"anthropic: HTTP {last}")
+
+
+def _openrouter_free_models(key, _rq):
+    """Ask OpenRouter which free models exist today (names change often)."""
+    r = _rq.get("https://openrouter.ai/api/v1/models", headers={"Authorization": "Bearer " + key}, timeout=20)
+    if r.status_code != 200:
+        return []
+    ids = [str(m.get("id", "")) for m in r.json().get("data", []) if str(m.get("id", "")).endswith(":free")]
+    ids = [i for i in ids if not any(x in i.lower() for x in ("vision", "image", "audio", "embed", "guard", "coder"))]
+    ids.sort(key=lambda i: (not any(x in i.lower() for x in ("gpt-oss", "llama", "qwen", "gemma", "mistral", "deepseek")), i))
+    return ids
+
+
+def _call_openai_compat(provider, key, system, history):
+    """Groq, Cerebras and OpenRouter all speak the same chat-completions format."""
+    import requests as _rq
+    base, models = _OPENAI_COMPAT[provider]
+    queue, tried, last, discovered = list(models), [], "no reply", False
+    cached = st.session_state.get("model_" + provider)
+    if cached:
+        queue.insert(0, cached)
+    msgs = [{"role": "system", "content": system}] + [{"role": m["role"], "content": m["content"]} for m in history]
+    while queue and len(tried) < 3:
+        mdl = queue.pop(0)
+        if mdl in tried:
+            continue
+        tried.append(mdl)
+        r = _rq.post(base + "/chat/completions", headers={"Authorization": "Bearer " + key, "content-type": "application/json"},
+                     json={"model": mdl, "messages": msgs, "max_tokens": 1200, "temperature": 0.5}, timeout=(10, 50))
+        if r.status_code == 200:
+            try:
+                text = str(r.json()["choices"][0]["message"].get("content") or "")
+            except Exception:
+                text = ""
+            text = _re.sub(r"<think>.*?</think>", "", text, flags=_re.S).strip()
+            if text:
+                st.session_state["model_" + provider] = mdl
+                return text
+            last = f"{provider}/{mdl}: empty reply"
+        else:
+            last = f"{provider}/{mdl}: " + _clean_err(r, key)
+            if r.status_code in (401, 403, 429) or r.status_code >= 500:
+                break                                   # key problem, quota or outage: another model on the same key will not help
+        if provider == "openrouter" and not discovered:
+            discovered = True
+            try:
+                queue += _openrouter_free_models(key, _rq)
+            except Exception:
+                pass
+    raise _LLMError(last)
+
+
+def _call_llm(settings, system, history):
+    """Try each configured provider in turn. A provider that just failed is skipped for 2 minutes in this visitor's session.
+    Raises _LLMError with the trail of failures when none worked."""
+    import time as _time
+    down = st.session_state.setdefault("prov_down", {})
+    trail = []
+    for provider, key, model in settings:
+        if down.get(provider, 0) > _time.time():
+            trail.append(f"{provider}: skipped (recently failed)")
+            continue
+        try:
+            if provider == "anthropic":
+                text = _call_anthropic(key, model, system, history)
+            elif provider == "gemini":
+                text = _call_gemini(key, model, system, history)
+            else:
+                text = _call_openai_compat(provider, key, system, history)
+            st.session_state["llm_used"] = provider
+            return text
+        except Exception as e:
+            down[provider] = _time.time() + 120
+            msg = str(e) if isinstance(e, (_LLMError, RuntimeError)) else f"{provider}: {type(e).__name__}"
+            trail.append(msg.replace(key, "***")[:160])
+    if trail and all("skipped" in t for t in trail):
+        down.clear()                                    # everything was cooling down: forget it so the next question tries again
+    raise _LLMError(" | ".join(trail) or "no AI provider configured")
 
 
 class _LLMError(Exception):
@@ -1911,7 +2002,7 @@ def _call_gemini(key, model, system, history):
     tried, last = [], "no reply"
     queue = [st.session_state.get("gem_model") or model]
     discovered = False
-    while queue and len(tried) < 4:
+    while queue and len(tried) < 3:
         mdl = queue.pop(0)
         if mdl in tried:
             continue
@@ -1982,7 +2073,7 @@ def chat_answer(history):
             system += "\n\nVERIFIED CALCULATION for the user's latest message (computed by the app's code; use these numbers exactly, explain naturally, do not copy the layout):\n" + hint
         return _call_llm(settings, system, turns), "ai"
     except Exception as e:
-        st.session_state["llm_err"] = str(e)[:200] if isinstance(e, (_LLMError, RuntimeError)) else type(e).__name__
+        st.session_state["llm_err"] = (str(e)[:400] if isinstance(e, (_LLMError, RuntimeError)) else type(e).__name__)
         return built + "\n\n_(The AI service is busy, so the built-in assistant answered.)_", "basic"
 
 
@@ -2025,10 +2116,16 @@ with tab3:
                 st.markdown(_m["content"])
                 if _m["role"] == "assistant" and _settings:
                     st.caption("Answered by the AI assistant" if _m.get("mode") == "ai" else "Answered by the built-in assistant")
+    try:
+        _dbg = str(st.secrets.get("SHOW_AI_DEBUG", "") or "") == "1"
+    except Exception:
+        _dbg = False
+    if _dbg and st.session_state.get("llm_err"):
+        st.caption("AI debug (only you see this, because SHOW_AI_DEBUG is set): " + st.session_state["llm_err"])
     if st.session_state["chat_msgs"] and st.button("Clear chat", key="clear_chat"):
         st.session_state["chat_msgs"] = []
         st.rerun()
 
 
 st.markdown('<div class="foot">Figures are estimates for comparing routes, built from published plant data and prices. '
-            'Check the sources above before using them for a decision.</div>', unsafe_allow_html=True)
+            'Check the sources above before using them for a decision.<br>App version: 8 Dec 2026, build G.</div>', unsafe_allow_html=True)
