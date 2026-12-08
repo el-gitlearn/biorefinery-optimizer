@@ -1969,6 +1969,7 @@ _SYSTEM_PROMPT = (
     "into value (pellets, biomass power, compressed biogas, biochar, 2G ethanol), showing profit and net CO2 avoided per tonne of dry residue, "
     "and an optimizer that splits residue between routes. Users are farmers, village groups, students, evaluators and planners, many of them beginners.\n\n"
     "HOW TO TALK:\n"
+    "- Start with the answer. Never open with praise, flattery or comments on the user's feelings or caution (no 'You are absolutely right', 'Great question', 'It sounds like...').\n"
     "- Sound like a helpful, knowledgeable person, not a menu. Understand what the user means even if the wording is loose, misspelt or incomplete; "
     "use the conversation so far to resolve words like 'it', 'that one' or 'and wheat?'.\n"
     "- Reply in the language the user writes in (English, Hindi, Kannada, Telugu, Tamil, Marathi, Hinglish, etc.), in simple words. Keep numbers and the names of routes and residues recognisable.\n"
@@ -2165,9 +2166,17 @@ _LOC_WORDS = _re.compile(r"\b(near|nearby|near by|around|close to|my village|my 
 _NEAR_ME_ONLY = _re.compile(r"\b(near me|nearby|near by|around me|close to me|my area)\b")
 
 
+_BUY_Q = _re.compile(r"\b(who|where|which|whom|find|show|list|any|looking|need|want)\b.*\b(buy|buys|buyer|buyers|buying|sell|selling|take|takes|collect|collects|purchase|market|mandi|aggregator|aggregators|"
+                     r"plant|plants|distributor|distributors|dealer|dealers|trader|traders|supplier|suppliers|vendor|vendors|maker|makers|unit|units)\b|\b(buyer|buyers|aggregator|aggregators)\b")
+
+
 def _is_buyer_search(question):
     ql = question.lower()
-    return bool(_BUY_WORDS.search(ql)) and bool(_LOC_WORDS.search(ql)) and not _re.search(r"\b(what is|what are|explain|define)\b", ql)
+    if _re.search(r"\b(what is|what are|explain|define|meaning)\b", ql):
+        return False
+    if _re.search(r"\b(profit|co2|heating value|yield|price of|cost of)\b", ql) and not _LOC_WORDS.search(ql):
+        return False
+    return bool(_BUY_Q.search(ql))
 
 
 def _has_place(question):
@@ -2211,8 +2220,12 @@ def _find_buyers(settings, history):
             "generationConfig": {"maxOutputTokens": 900, "temperature": 0.2}}
     if "2.5" in mdl and "pro" not in mdl:
         body["generationConfig"]["thinkingConfig"] = {"thinkingBudget": 0}
-    r = _rq.post(f"https://generativelanguage.googleapis.com/v1beta/models/{mdl}:generateContent",
-                 headers={"x-goog-api-key": key, "content-type": "application/json"}, json=body, timeout=(10, 60))
+    url = f"https://generativelanguage.googleapis.com/v1beta/models/{mdl}:generateContent"
+    hdr = {"x-goog-api-key": key, "content-type": "application/json"}
+    r = _rq.post(url, headers=hdr, json=body, timeout=(10, 60))
+    if r.status_code == 400:                       # older models name the tool differently
+        body["tools"] = [{"google_search_retrieval": {}}]
+        r = _rq.post(url, headers=hdr, json=body, timeout=(10, 60))
     if r.status_code != 200:
         raise _LLMError(f"{mdl}: " + _clean_err(r, key))
     cands = r.json().get("candidates", [])
@@ -2250,7 +2263,9 @@ def chat_answer(history):
                     txt += "\n\n**Pages the answer is based on:**\n" + "\n".join(f"- [{t}]({u})" for t, u in srcs)
                 return txt, "ai"
             except Exception as e:
-                st.session_state["llm_err"] = str(e)[:200]
+                why = str(e)[:200] if isinstance(e, (_LLMError, RuntimeError)) else type(e).__name__
+                st.session_state["llm_err"] = why
+                return _BUYER_FALLBACK + f"\n\n_(Live search was not available: {why})_", "basic"
         return _BUYER_FALLBACK, "basic"
     built = assistant_reply(latest, prior_q)
     if not settings or _is_simple(latest, prior_q, built):
