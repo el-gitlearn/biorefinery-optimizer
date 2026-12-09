@@ -245,101 +245,112 @@ button[data-baseweb="tab"][aria-selected="true"] { background: #FFFFFF; color: v
 [data-testid="stPlotlyChart"] { box-sizing: border-box; }
 @media (max-width: 640px) { .hero { padding: 1.4rem; } .fig b { font-size: 1.5rem; } }
 
-/* ================= liquid glass layer (calm, low-saturation) ================= */
-:root { --glass: rgba(255,255,255,.42); --glass-strong: rgba(255,255,255,.66); --glass-brd: rgba(255,255,255,.65);
-        --glass-shadow: 0 1px 1px rgba(30,60,45,.04), 0 12px 32px -14px rgba(30,60,45,.18);
-        --glass-hi: inset 0 1px 0 rgba(255,255,255,.9), inset 0 -1px 0 rgba(255,255,255,.25), inset 1px 0 0 rgba(255,255,255,.35);
-        --ease: cubic-bezier(.22,.9,.3,1); }
-.stApp { background: #EDF2EC; isolation: isolate; }
-/* slow drifting "liquid" colour behind the glass; soft, pale and muted so it stays easy on the eyes */
-.stApp::before { content: ""; position: fixed; inset: -12%; z-index: -1; pointer-events: none;
-  background:
-    radial-gradient(38vmax 34vmax at 18% 22%, rgba(150,190,165,.40), transparent 70%),
-    radial-gradient(34vmax 30vmax at 82% 16%, rgba(225,208,160,.30), transparent 70%),
-    radial-gradient(40vmax 34vmax at 70% 86%, rgba(135,180,178,.30), transparent 70%),
-    radial-gradient(30vmax 28vmax at 10% 88%, rgba(170,195,150,.28), transparent 70%);
-  filter: blur(30px); animation: liquid 36s ease-in-out infinite alternate; }
-@keyframes liquid { 0% { transform: translate3d(0,0,0) scale(1); } 50% { transform: translate3d(2.5%,-2%,0) scale(1.06) rotate(1.5deg); }
-                    100% { transform: translate3d(-2.5%,2.5%,0) scale(1.03) rotate(-1.5deg); } }
+/* ================= liquid glass: neutral, premium, fluid ================= */
+:root { --g-fill: linear-gradient(145deg, rgba(255,255,255,.72) 0%, rgba(255,255,255,.42) 100%);
+        --g-fill-strong: linear-gradient(145deg, rgba(255,255,255,.92) 0%, rgba(255,255,255,.62) 100%);
+        --g-blur: blur(22px) saturate(160%);
+        --g-edge: 0 0 0 1px rgba(25,50,40,.06);
+        --g-rim: inset 0 1.5px 0 rgba(255,255,255,1), inset 1px 0 0 rgba(255,255,255,.7), inset 0 -1px 0 rgba(255,255,255,.4);
+        --g-drop: 0 1px 2px rgba(25,50,40,.05), 0 10px 24px -10px rgba(25,50,40,.16), 0 30px 60px -34px rgba(25,50,40,.22);
+        --spring: cubic-bezier(.16,1,.3,1); }
+.stApp { background: #EEF1EE; isolation: isolate; }
+/* two quiet, same-hue light shapes that drift very slowly: depth without colour */
+.stApp::before, .stApp::after { content: ""; position: fixed; z-index: -1; pointer-events: none; border-radius: 50%; filter: blur(60px); }
+.stApp::before { width: 60vmax; height: 60vmax; left: -18vmax; top: -22vmax; background: radial-gradient(circle, rgba(255,255,255,.95), rgba(255,255,255,0) 68%);
+  animation: driftA 40s ease-in-out infinite alternate; }
+.stApp::after { width: 55vmax; height: 55vmax; right: -16vmax; bottom: -24vmax; background: radial-gradient(circle, rgba(196,212,201,.75), rgba(196,212,201,0) 68%);
+  animation: driftB 46s ease-in-out infinite alternate; }
+@keyframes driftA { from { transform: translate3d(0,0,0); } to { transform: translate3d(8vw,6vh,0) scale(1.1); } }
+@keyframes driftB { from { transform: translate3d(0,0,0); } to { transform: translate3d(-7vw,-6vh,0) scale(1.08); } }
 header[data-testid="stHeader"] { background: transparent; backdrop-filter: none; }
 
-/* glass surfaces */
+/* glass panes */
 .card, .stat, .chip, .pill, [data-testid="stPlotlyChart"], [data-testid="stExpander"], [data-testid="stDataFrame"],
 [data-testid="stChatMessage"], div[role="radiogroup"] label, .stButton button, .stDownloadButton button {
-  background: var(--glass) !important; border: 1px solid var(--glass-brd) !important;
-  -webkit-backdrop-filter: blur(20px) saturate(1.35); backdrop-filter: blur(20px) saturate(1.35);
-  box-shadow: var(--glass-hi), var(--glass-shadow) !important; }
-.card, .stat, [data-testid="stPlotlyChart"], [data-testid="stExpander"], [data-testid="stChatMessage"] { border-radius: 26px !important; }
-.chip, .pill { box-shadow: var(--glass-hi), 0 3px 10px -6px rgba(30,60,45,.2) !important; }
-.pill.best { background: var(--leaf) !important; border-color: rgba(255,255,255,.5) !important; color: #fff; }
+  background: var(--g-fill) !important; border: 1px solid rgba(255,255,255,.8) !important;
+  -webkit-backdrop-filter: var(--g-blur); backdrop-filter: var(--g-blur);
+  box-shadow: var(--g-rim), var(--g-edge), var(--g-drop) !important; }
+.card, .stat, [data-testid="stPlotlyChart"], [data-testid="stExpander"], [data-testid="stChatMessage"], [data-testid="stDataFrame"] { border-radius: 26px !important; }
+.pill.best { background: var(--leaf) !important; border-color: rgba(255,255,255,.6) !important; color: #fff; }
+.chip, .pill { box-shadow: var(--g-rim), var(--g-edge), 0 4px 10px -6px rgba(25,50,40,.25) !important; }
+
+/* a band of light that glides across the glass on hover */
 .card, .stat { position: relative; overflow: hidden; }
-/* soft specular sheen across the top-left of every glass card, like light on curved glass */
 .card::before, .stat::before { content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none;
-  background: linear-gradient(145deg, rgba(255,255,255,.5) 0%, rgba(255,255,255,0) 32%); }
-.stat { transition: transform .45s var(--ease), box-shadow .45s var(--ease); }
-.stat:hover { transform: translateY(-3px) scale(1.01); }
-.rk-row { transition: background .35s var(--ease), transform .35s var(--ease); }
-.rk-row:hover { background: rgba(255,255,255,.5); transform: translateX(2px); }
-.rk-bar { background: rgba(255,255,255,.55); box-shadow: inset 0 1px 2px rgba(30,60,45,.12); }
-.rk-bar i { box-shadow: inset 0 1px 0 rgba(255,255,255,.4); }
+  background: linear-gradient(115deg, transparent 32%, rgba(255,255,255,.75) 50%, transparent 68%); background-size: 260% 100%; background-position: 160% 0;
+  opacity: .0; transition: background-position 1.1s var(--spring), opacity .4s ease; }
+.card:hover::before, .stat:hover::before { background-position: -60% 0; opacity: .8; }
+
+/* fluid motion */
+@keyframes glassIn { from { opacity: 0; transform: translateY(14px) scale(.985); } to { opacity: 1; transform: none; } }
+@keyframes barGrow { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+.card, .stat, .chip, [data-testid="stPlotlyChart"], [data-testid="stExpander"], .hero { animation: glassIn .9s var(--spring) both; }
+.stat:nth-child(2) { animation-delay: .07s; } .stat:nth-child(3) { animation-delay: .14s; }
+.rk-bar i { transform-origin: left center; animation: barGrow 1.1s var(--spring) .25s both; box-shadow: inset 0 1px 0 rgba(255,255,255,.5); }
+.stat, .card { transition: transform .6s var(--spring), box-shadow .6s var(--spring); }
+.stat:hover, .card:hover { transform: translateY(-3px); box-shadow: var(--g-rim), var(--g-edge), 0 2px 4px rgba(25,50,40,.06), 0 20px 36px -12px rgba(25,50,40,.24), 0 40px 70px -36px rgba(25,50,40,.28) !important; }
+.rk-row { transition: background .5s var(--spring), transform .5s var(--spring); position: relative; z-index: 1; }
+.rk-row:hover { background: rgba(255,255,255,.55); transform: translateX(4px); }
+.rk-bar { background: rgba(25,50,40,.07); box-shadow: inset 0 1px 2px rgba(25,50,40,.12); }
 [data-testid="stPlotlyChart"] { padding: .9rem .9rem .3rem .9rem; }
 [data-testid="stExpander"] details { background: transparent; }
-[data-testid="stExpander"] summary:hover { background: rgba(255,255,255,.3); border-radius: 22px; }
+[data-testid="stExpander"] summary:hover { background: rgba(255,255,255,.4); border-radius: 22px; }
 
-/* hero: dark tinted glass, no loud gradient */
-.hero { position: relative; overflow: hidden; border-radius: 30px; border: 1px solid rgba(255,255,255,.3);
-  background: rgba(18,42,32,.88);
-  -webkit-backdrop-filter: blur(22px) saturate(1.3); backdrop-filter: blur(22px) saturate(1.3);
-  box-shadow: inset 0 1px 0 rgba(255,255,255,.35), inset 0 -1px 0 rgba(255,255,255,.07), 0 26px 60px -32px rgba(15,40,30,.6); }
+/* hero: deep smoked glass */
+.hero { position: relative; overflow: hidden; border-radius: 30px; border: 1px solid rgba(255,255,255,.22);
+  background: linear-gradient(145deg, rgba(16,40,31,.90), rgba(12,30,24,.82));
+  -webkit-backdrop-filter: var(--g-blur); backdrop-filter: var(--g-blur);
+  box-shadow: inset 0 1.5px 0 rgba(255,255,255,.28), inset 0 -1px 0 rgba(255,255,255,.05), 0 30px 60px -30px rgba(12,30,24,.55); }
 .hero::before { content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none;
-  background: linear-gradient(140deg, rgba(255,255,255,.16) 0%, rgba(255,255,255,0) 30%); }
+  background: linear-gradient(115deg, transparent 30%, rgba(255,255,255,.10) 50%, transparent 70%); background-size: 260% 100%;
+  animation: sheen 9s ease-in-out infinite; }
+@keyframes sheen { 0%, 60% { background-position: 160% 0; } 100% { background-position: -60% 0; } }
 .hero > * { position: relative; }
-.hero-lead { background: rgba(255,255,255,.12); border: 1px solid rgba(255,255,255,.28); color: #F6E3AA;
-  -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); }
+.hero-lead { background: rgba(255,255,255,.10); border: 1px solid rgba(255,255,255,.22); color: #F3E2AE; }
 
-/* tabs: glass segmented control */
-[data-baseweb="tab-list"], [role="tablist"] { background: var(--glass) !important; border: 1px solid var(--glass-brd) !important;
-  -webkit-backdrop-filter: blur(18px) saturate(1.35); backdrop-filter: blur(18px) saturate(1.35); box-shadow: var(--glass-hi), 0 8px 22px -14px rgba(30,60,45,.25) !important; }
+/* tabs and route picker */
+[data-baseweb="tab-list"], [role="tablist"] { background: var(--g-fill) !important; border: 1px solid rgba(255,255,255,.8) !important;
+  -webkit-backdrop-filter: var(--g-blur); backdrop-filter: var(--g-blur); box-shadow: var(--g-rim), var(--g-edge), var(--g-drop) !important; }
 button[data-baseweb="tab"][aria-selected="true"], [data-testid="stTab"][data-selected="true"] {
-  background: var(--glass-strong) !important; box-shadow: var(--glass-hi), 0 4px 12px -5px rgba(30,60,45,.25) !important; }
-[data-testid="stTab"] { transition: background .35s var(--ease); }
-
-/* route picker pills */
-[data-testid="stRadioOption"][data-selected="true"] { background: rgba(20,44,34,.88) !important; border-color: rgba(255,255,255,.35) !important; }
-div[role="radiogroup"] label { transition: background .3s var(--ease), transform .3s var(--ease); }
-div[role="radiogroup"] label:hover { transform: translateY(-1px); }
+  background: var(--g-fill-strong) !important; box-shadow: inset 0 1.5px 0 #fff, 0 6px 14px -6px rgba(25,50,40,.35) !important; }
+[data-testid="stTab"] { transition: background .5s var(--spring), box-shadow .5s var(--spring), color .3s ease; }
+[data-testid="stRadioOption"][data-selected="true"] { background: rgba(16,40,31,.88) !important; border-color: rgba(255,255,255,.3) !important; }
+div[role="radiogroup"] label { transition: transform .5s var(--spring), background .4s var(--spring); }
+div[role="radiogroup"] label:hover { transform: translateY(-2px); }
 
 /* buttons */
-.stButton button, .stDownloadButton button { border-radius: 999px !important; color: var(--ink) !important; font-weight: 500; transition: transform .3s var(--ease), background .3s var(--ease); }
-.stButton button:hover, .stDownloadButton button:hover { background: var(--glass-strong) !important; transform: translateY(-1px); color: var(--leaf) !important; }
+.stButton button, .stDownloadButton button { border-radius: 999px !important; color: var(--ink) !important; font-weight: 500; transition: transform .5s var(--spring), background .4s var(--spring); }
+.stButton button:hover, .stDownloadButton button:hover { background: var(--g-fill-strong) !important; transform: translateY(-2px); color: var(--leaf) !important; }
+.stButton button:active { transform: scale(.97); transition-duration: .15s; }
 
 /* chat */
-[data-testid="stChatMessage"] { padding: .9rem 1.1rem; margin-bottom: .6rem; }
-[data-testid="stChatInput"] { background: var(--glass) !important; border: 1px solid var(--glass-brd) !important; border-radius: 999px !important;
-  -webkit-backdrop-filter: blur(20px) saturate(1.35); backdrop-filter: blur(20px) saturate(1.35); box-shadow: var(--glass-hi), var(--glass-shadow); }
+[data-testid="stChatMessage"] { padding: .9rem 1.1rem; margin-bottom: .7rem; }
+[data-testid="stChatInput"] { background: var(--g-fill) !important; border: 1px solid rgba(255,255,255,.85) !important; border-radius: 999px !important;
+  -webkit-backdrop-filter: var(--g-blur); backdrop-filter: var(--g-blur); box-shadow: var(--g-rim), var(--g-edge), var(--g-drop); transition: box-shadow .5s var(--spring); }
+[data-testid="stChatInput"]:focus-within { box-shadow: var(--g-rim), 0 0 0 3px rgba(31,111,74,.18), var(--g-drop); }
 [data-testid="stChatInput"] textarea { background: transparent !important; }
 [data-testid="stBottom"] > div, [data-testid="stBottomBlockContainer"] { background: transparent !important; }
 
-/* sidebar: flat dark glass */
-[data-testid="stSidebar"] { background: rgba(18,40,30,.86) !important;
-  -webkit-backdrop-filter: blur(26px) saturate(1.3); backdrop-filter: blur(26px) saturate(1.3);
-  border-right: 1px solid rgba(255,255,255,.14) !important; box-shadow: inset -1px 0 0 rgba(255,255,255,.06); }
+/* sidebar: dark smoked glass */
+[data-testid="stSidebar"] { background: linear-gradient(180deg, rgba(16,40,31,.94), rgba(12,30,24,.92)) !important;
+  -webkit-backdrop-filter: blur(30px) saturate(160%); backdrop-filter: blur(30px) saturate(160%);
+  border-right: 1px solid rgba(255,255,255,.12) !important; box-shadow: inset -1px 0 0 rgba(255,255,255,.08); }
 [data-testid="stSidebar"] [data-baseweb="input"] > div, [data-testid="stSidebar"] [data-baseweb="select"] > div, [data-testid="stSidebar"] [data-baseweb="base-input"],
 [data-testid="stSidebar"] [data-testid="stNumberInputContainer"], [data-testid="stSidebar"] [data-testid="stSelectbox"] [role="group"],
 [data-testid="stSidebar"] [data-testid="stMultiSelect"] [role="group"], [data-testid="stSidebar"] [data-testid="stMultiSelect"] > div > div {
-  background: rgba(255,255,255,.09) !important; border: 1px solid rgba(255,255,255,.2) !important; border-radius: 16px !important;
-  box-shadow: inset 0 1px 0 rgba(255,255,255,.16); }
-[data-testid="stSidebar"] [data-testid="stExpander"] { background: rgba(255,255,255,.07) !important; border: 1px solid rgba(255,255,255,.16) !important;
-  box-shadow: inset 0 1px 0 rgba(255,255,255,.12) !important; border-radius: 18px !important; }
-.sb-h { border-bottom: 1px solid rgba(255,255,255,.16); }
-[data-testid="stSidebar"] .stButton button { color: #EAF3E8 !important; background: rgba(255,255,255,.1) !important; }
+  background: rgba(255,255,255,.07) !important; border: 1px solid rgba(255,255,255,.16) !important; border-radius: 16px !important;
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.2); transition: border-color .4s var(--spring); }
+[data-testid="stSidebar"] [data-testid="stExpander"] { background: rgba(255,255,255,.05) !important; border: 1px solid rgba(255,255,255,.14) !important;
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.16) !important; border-radius: 18px !important; }
+.sb-h { border-bottom: 1px solid rgba(255,255,255,.14); }
+[data-testid="stSidebar"] .stButton button { color: #EAF3E8 !important; background: rgba(255,255,255,.10) !important; }
 
 @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
-  .card, .stat, .chip, .pill, [data-testid="stPlotlyChart"], [data-testid="stExpander"], [data-testid="stChatMessage"] { background: rgba(255,255,255,.9) !important; } }
+  .card, .stat, .chip, .pill, [data-testid="stPlotlyChart"], [data-testid="stExpander"], [data-testid="stChatMessage"] { background: rgba(255,255,255,.92) !important; } }
 @media (max-width: 640px) {
-  .stApp::before { animation: none; }
-  .card, .stat, .chip, .pill, [data-testid="stPlotlyChart"], [data-testid="stExpander"], [data-testid="stChatMessage"], .hero { -webkit-backdrop-filter: blur(12px) saturate(1.3); backdrop-filter: blur(12px) saturate(1.3); } }
-@media (prefers-reduced-motion: reduce) { .stApp::before, .stat, .stButton button, .rk-row, .hero { transition: none !important; animation: none !important; } }
+  .stApp::before, .stApp::after { animation: none; }
+  .card, .stat, .chip, .pill, [data-testid="stPlotlyChart"], [data-testid="stExpander"], [data-testid="stChatMessage"] { -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); } }
+@media (prefers-reduced-motion: reduce) { *, .stApp::before, .stApp::after { animation: none !important; transition: none !important; } }
 </style>
 """
 st.markdown(CSS, unsafe_allow_html=True)
