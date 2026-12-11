@@ -495,6 +495,81 @@ button[data-baseweb="tab"] { transition: background .5s var(--flow), color .4s v
 .sec::before { animation: dgPulse 4s ease-in-out infinite; }
 @keyframes dgPulse { 0%,100% { box-shadow: 0 0 8px rgba(62,224,165,.45); } 50% { box-shadow: 0 0 18px rgba(255,200,87,.7); } }
 @media (prefers-reduced-motion: reduce) { .stApp::before, .stApp::after, .hero::after, .card::before, .stat::before, .card, .stat, .hero { animation: none !important; } }
+
+/* ===== v3: restrained palette, clearer glass, more fluid ===== */
+:root { --gfill: rgba(255,255,255,.012);
+  --grim: inset 0 1px 0 rgba(255,255,255,.5), inset 1px 0 0 rgba(255,255,255,.18), inset 0 -1px 0 rgba(255,255,255,.08), inset -1px 0 0 rgba(255,255,255,.07), inset 0 0 30px rgba(255,255,255,.03); }
+html, body, .stApp { background: #03060A !important; }
+.stApp::before { background: radial-gradient(30% 28% at 18% 26%, rgba(20,190,140,.46), transparent 70%), radial-gradient(28% 26% at 82% 22%, rgba(50,110,210,.34), transparent 70%), radial-gradient(26% 24% at 66% 86%, rgba(200,160,80,.17), transparent 70%);
+  animation: dgFlowA 34s var(--flow) infinite alternate !important; }
+.stApp::after { background: radial-gradient(28% 26% at 30% 80%, rgba(15,150,160,.34), transparent 70%), radial-gradient(24% 22% at 90% 58%, rgba(40,90,190,.26), transparent 70%);
+  animation: dgFlowB 44s var(--flow) infinite alternate !important; }
+.card, .stat, .chip, [data-testid="stPlotlyChart"], [data-testid="stExpander"], [data-testid="stChatMessage"], [data-testid="stAlert"] {
+  background: linear-gradient(145deg, rgba(255,255,255,.055), rgba(255,255,255,.006) 48%, rgba(255,255,255,.022)) !important;
+  -webkit-backdrop-filter: blur(16px) saturate(240%) brightness(1.22) contrast(1.05); backdrop-filter: blur(16px) saturate(240%) brightness(1.22) contrast(1.05);
+  border: 1px solid rgba(255,255,255,.07) !important; box-shadow: var(--grim), 0 16px 46px -28px rgba(0,0,0,.7) !important; }
+.hero { background: linear-gradient(135deg, rgba(20,190,140,.06), rgba(255,255,255,.008) 55%, rgba(50,110,210,.05)) !important; -webkit-backdrop-filter: blur(18px) saturate(240%) brightness(1.2); backdrop-filter: blur(18px) saturate(240%) brightness(1.2);
+  box-shadow: var(--grim), 0 36px 70px -34px rgba(0,0,0,.85), 0 0 60px -26px rgba(20,190,140,.3) !important; animation: dgIn .95s var(--spring) both, dgMorph 18s ease-in-out infinite alternate !important; }
+.hero::after { background: radial-gradient(30% 40% at 25% 40%, rgba(20,190,140,.30), transparent 70%), radial-gradient(28% 38% at 75% 60%, rgba(50,110,210,.26), transparent 70%), radial-gradient(22% 30% at 55% 20%, rgba(200,160,80,.14), transparent 70%); animation-duration: 20s; }
+@keyframes dgMorph { 0% { border-radius: 30px 38px 32px 40px / 36px 30px 40px 32px; } 50% { border-radius: 38px 30px 40px 32px / 30px 40px 32px 38px; } 100% { border-radius: 32px 40px 30px 38px / 40px 32px 38px 30px; } }
+/* idle float so surfaces feel liquid, never still */
+.stat { animation: dgIn .95s var(--spring) both, dgFloat 7s ease-in-out 1.2s infinite alternate !important; }
+.stat:nth-child(2) { animation-delay: .08s, 1.9s !important; } .stat:nth-child(3) { animation-delay: .16s, 2.6s !important; }
+.card.rank, [data-testid="stPlotlyChart"] { animation: dgIn .95s var(--spring) both, dgFloat 9s ease-in-out 1.5s infinite alternate !important; }
+@keyframes dgFloat { from { translate: 0 0; } to { translate: 0 -4px; } }
+.card::before, .stat::before { background: linear-gradient(115deg, rgba(255,255,255,0) 28%, rgba(255,255,255,.2) 46%, rgba(255,255,255,.05) 54%, rgba(255,255,255,0) 72%) !important; background-size: 280% 100% !important; animation-duration: 11s; }
+.sec::before { background: linear-gradient(#5CE1C0, #3EE0A5) !important; }
+.page-title { text-shadow: 0 2px 40px rgba(20,190,140,.18); }
+[data-testid="stSidebar"] { background: rgba(4,10,9,.22) !important; }
+[data-baseweb="tab-list"] { background: rgba(255,255,255,.02) !important; }
+@media (prefers-reduced-motion: reduce) { .stat, .card, .hero, [data-testid="stPlotlyChart"] { animation: none !important; } }
+
+/* ===== v4: retire every leftover light-theme variable and rule ===== */
+:root { --g-fill: rgba(255,255,255,.028); --g-fill-strong: rgba(255,255,255,.15);
+  --g-blur: blur(18px) saturate(230%) brightness(1.15);
+  --g-rim: inset 0 1px 0 rgba(255,255,255,.45), inset 1px 0 0 rgba(255,255,255,.16), inset 0 -1px 0 rgba(255,255,255,.07);
+  --g-edge: 0 0 0 1px rgba(255,255,255,.04); --g-drop: 0 16px 44px -26px rgba(0,0,0,.75); }
+/* tabs (Compare routes / Optimize the mix / Ask the assistant) */
+[data-baseweb="tab-list"], [role="tablist"] { background: rgba(255,255,255,.03) !important; border: 1px solid rgba(255,255,255,.10) !important; }
+[role="tab"], [data-testid="stTab"], button[data-baseweb="tab"] { color: #A9BBB0 !important; background: transparent !important; }
+[role="tab"]:hover, [data-testid="stTab"]:hover, button[data-baseweb="tab"]:hover { color: #FFFFFF !important; background: rgba(255,255,255,.07) !important; }
+[role="tab"][aria-selected="true"], [data-testid="stTab"][data-selected="true"], button[data-baseweb="tab"][aria-selected="true"] {
+  background: rgba(255,255,255,.16) !important; color: #FFFFFF !important; box-shadow: inset 0 1px 0 rgba(255,255,255,.5), 0 6px 18px -8px rgba(0,0,0,.7), 0 0 22px -8px rgba(62,224,165,.45) !important; }
+[role="tab"] p, [data-testid="stTab"] p { color: inherit !important; }
+/* every button: chat suggestions, clear chat, downloads */
+.stButton button, .stDownloadButton button, [data-testid^="stBaseButton"] { background: rgba(255,255,255,.045) !important; color: #EAF2EC !important; border: 1px solid rgba(255,255,255,.16) !important; }
+.stButton button *, .stDownloadButton button *, [data-testid^="stBaseButton"] * { color: inherit !important; }
+.stButton button:hover, .stDownloadButton button:hover, [data-testid^="stBaseButton"]:hover { background: rgba(62,224,165,.16) !important; color: #FFFFFF !important; border-color: rgba(62,224,165,.65) !important; }
+[data-testid="stSidebar"] .stButton button { background: rgba(255,255,255,.06) !important; color: #EAF2EC !important; }
+/* hover on rows and summaries must never turn white */
+.rk-row:hover { background: rgba(255,255,255,.055) !important; }
+.rk-row:hover *, .rk-row:hover .rk-name, .rk-row:hover .rk-fig { color: inherit; }
+[data-testid="stExpander"] summary:hover { background: rgba(255,255,255,.06) !important; }
+[data-testid="stExpander"] summary, [data-testid="stExpander"] summary * { color: #EAF2EC !important; }
+[data-testid="stExpander"] details { background: transparent !important; }
+div[role="radiogroup"] label:hover { background: rgba(255,255,255,.09) !important; border-color: rgba(62,224,165,.55) !important; }
+div[role="radiogroup"] label p, [data-testid="stRadioOption"] p { color: #EAF2EC !important; }
+[data-testid="stRadioOption"][data-selected="true"] { background: rgba(62,224,165,.22) !important; border-color: rgba(62,224,165,.7) !important; }
+/* chat */
+[data-testid="stChatMessage"] { background: rgba(255,255,255,.03) !important; }
+[data-testid="stChatMessage"] * { color: #EAF2EC; }
+[data-testid="stChatInput"] { background: rgba(255,255,255,.04) !important; border-color: rgba(255,255,255,.16) !important; }
+[data-testid="stChatInput"]:focus-within { box-shadow: var(--g-rim), 0 0 0 3px rgba(62,224,165,.22) !important; }
+[data-testid="stChatInput"] textarea::placeholder { color: #8CA095 !important; }
+/* charts: scales, labels, legends, modebar, tooltips */
+[data-testid="stPlotlyChart"] .xtick text, [data-testid="stPlotlyChart"] .ytick text, [data-testid="stPlotlyChart"] .gtitle,
+[data-testid="stPlotlyChart"] .xtitle, [data-testid="stPlotlyChart"] .ytitle, [data-testid="stPlotlyChart"] .legendtext, [data-testid="stPlotlyChart"] .annotation-text { fill: #D5E2D9 !important; }
+[data-testid="stPlotlyChart"] .gridlayer path { stroke: rgba(255,255,255,.07) !important; }
+[data-testid="stPlotlyChart"] .zerolinelayer path { stroke: rgba(255,255,255,.25) !important; }
+[data-testid="stPlotlyChart"] .bglayer rect, [data-testid="stPlotlyChart"] .main-svg { background: transparent !important; }
+/* tables, alerts, misc text */
+[data-testid="stAlert"] * { color: #EAF2EC !important; }
+[data-testid="stMarkdownContainer"] a { color: #7FE3C0; }
+[data-testid="stMarkdownContainer"] code { background: rgba(255,255,255,.08); color: #BFF3DD; }
+table, th, td { color: #EAF2EC !important; border-color: rgba(255,255,255,.12) !important; }
+[data-testid="stSpinner"] * { color: #BFD0C5 !important; }
+.chip, .chip b { color: #EAF2EC !important; }
+[data-testid="stSidebar"] [data-testid="stCheckbox"] p, [data-testid="stSidebar"] label p { color: #EAF2EC !important; }
 </style>
 """
 st.markdown(CSS, unsafe_allow_html=True)
@@ -518,8 +593,11 @@ def style_fig(fig, height=360, margin=None):
         fig.update_layout(barcornerradius=6)
     except Exception:
         pass
-    fig.update_xaxes(gridcolor="rgba(255,255,255,0.07)", zerolinecolor="rgba(255,255,255,0.25)", linecolor=LINE)
-    fig.update_yaxes(gridcolor="rgba(255,255,255,0.07)", zerolinecolor="rgba(255,255,255,0.25)", linecolor=LINE)
+    fig.update_xaxes(gridcolor="rgba(255,255,255,0.07)", zerolinecolor="rgba(255,255,255,0.25)", linecolor=LINE,
+                     tickfont=dict(color=INK), title_font=dict(color=INK))
+    fig.update_yaxes(gridcolor="rgba(255,255,255,0.07)", zerolinecolor="rgba(255,255,255,0.25)", linecolor=LINE,
+                     tickfont=dict(color=INK), title_font=dict(color=INK))
+    fig.update_layout(legend=dict(font=dict(color=INK)))
     return fig
 
 
@@ -948,7 +1026,7 @@ with tab1:
         fig.update_yaxes(side="right", row=1, col=1, tickfont=dict(size=13))                                                  
         fig.update_layout(bargap=0.38)
         style_fig(fig, height=max(300, 70 * len(d) + 90), margin=dict(l=10, r=40, t=50, b=10))
-        st.plotly_chart(fig, width="stretch", config=PLOT_CONFIG)
+        st.plotly_chart(fig, width="stretch", config=PLOT_CONFIG, theme=None)
 
     st.markdown('<div class="sec">Where the money goes</div>'
                 '<div class="sec-sub">Pick a route to see how its sales turn into profit, per tonne of residue.</div>',
@@ -970,7 +1048,7 @@ with tab1:
         hovertemplate="%{x}<br>₹%{y:,.0f}<extra></extra>"))
     wf.update_layout(showlegend=False, yaxis_title="₹ per tonne of residue")
     style_fig(wf, height=380, margin=dict(l=10, r=10, t=30, b=10))
-    st.plotly_chart(wf, width="stretch", config=PLOT_CONFIG)
+    st.plotly_chart(wf, width="stretch", config=PLOT_CONFIG, theme=None)
     st.markdown(f'<div class="note"><b>How it is calculated:</b> {r["Basis"]}</div>', unsafe_allow_html=True)
 
     with st.expander("See the full table"):
@@ -1058,7 +1136,7 @@ with tab2:
             fig3.update_layout(title="Trade-off curve", xaxis_title="Profit (₹ lakh per year)",
                                yaxis_title="CO₂ avoided (t per year)", legend=dict(orientation="h", y=-0.2))
             style_fig(fig3, height=380, margin=dict(l=10, r=10, t=50, b=10))
-            st.plotly_chart(fig3, width="stretch", config=PLOT_CONFIG)
+            st.plotly_chart(fig3, width="stretch", config=PLOT_CONFIG, theme=None)
 
         st.markdown(f"""
 <div class="stats">
@@ -1090,7 +1168,7 @@ with tab2:
         fb.update_layout(barmode="stack", showlegend=False, xaxis_title="Tonnes of residue per year", bargap=0.2)
         fb.update_yaxes(showticklabels=False)
         style_fig(fb, height=190, margin=dict(l=10, r=10, t=10, b=10))
-        st.plotly_chart(fb, width="stretch", config=PLOT_CONFIG)
+        st.plotly_chart(fb, width="stretch", config=PLOT_CONFIG, theme=None)
         st.dataframe(alloc, width="stretch", hide_index=True)
         st.download_button("Download this split (CSV)", alloc.to_csv(index=False), "residue_split.csv", "text/csv")
 
