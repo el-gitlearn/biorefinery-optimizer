@@ -570,9 +570,41 @@ table, th, td { color: #EAF2EC !important; border-color: rgba(255,255,255,.12) !
 [data-testid="stSpinner"] * { color: #BFD0C5 !important; }
 .chip, .chip b { color: #EAF2EC !important; }
 [data-testid="stSidebar"] [data-testid="stCheckbox"] p, [data-testid="stSidebar"] label p { color: #EAF2EC !important; }
+
+/* ===== v5: liquid-glass physics ===== */
+:root { --disp: inset 1px 1px 0 rgba(130,225,255,.20), inset -1px -1px 0 rgba(255,150,205,.13); }
+/* cursor light: a specular spot that follows the pointer inside the glass */
+.card, .stat, .chip, [data-testid="stPlotlyChart"], [data-testid="stExpander"], [data-testid="stChatMessage"] {
+  background: radial-gradient(240px circle at var(--mx, -400px) var(--my, -400px), rgba(255,255,255,.17), rgba(255,255,255,.04) 45%, transparent 70%),
+              linear-gradient(145deg, rgba(255,255,255,.055), rgba(255,255,255,.006) 48%, rgba(255,255,255,.022)) !important;
+  box-shadow: var(--grim), var(--disp), 0 16px 46px -28px rgba(0,0,0,.7) !important; }
+.hero { background: radial-gradient(420px circle at var(--mx, -600px) var(--my, -600px), rgba(255,255,255,.14), transparent 65%),
+         linear-gradient(135deg, rgba(20,190,140,.06), rgba(255,255,255,.008) 55%, rgba(50,110,210,.05)) !important;
+  box-shadow: var(--grim), var(--disp), 0 36px 70px -34px rgba(0,0,0,.85), 0 0 60px -26px rgba(20,190,140,.3) !important; }
+/* real refraction: the backdrop is displaced by slowly morphing noise (Chromium); other browsers keep the blur above */
+body.dg-liquid .hero, body.dg-liquid .stat { -webkit-backdrop-filter: url(#dgLiquid) blur(12px) saturate(240%) brightness(1.2); backdrop-filter: url(#dgLiquid) blur(12px) saturate(240%) brightness(1.2); }
+/* magnetic 3D tilt that follows the pointer */
+.stat, .hero { transform-style: preserve-3d; will-change: transform; }
+.stat:hover { transform: perspective(900px) rotateX(var(--ry,0deg)) rotateY(var(--rx,0deg)) translateY(-6px) scale(1.02) !important; }
+.hero:hover { transform: perspective(1400px) rotateX(var(--ry,0deg)) rotateY(var(--rx,0deg)) translateY(-3px) !important; }
+.stat, .hero { transition: transform .35s cubic-bezier(.22,1,.36,1), box-shadow .6s var(--flow) !important; }
+/* gel press and bounce */
+.stat:active, .card:active { transform: scale(.975) !important; transition-duration: .12s !important; }
+.stButton button:hover, .stDownloadButton button:hover { transform: translateY(-2px) scale(1.04) !important; }
+.stButton button:active { transform: scale(.94) !important; }
+/* slower, silkier ambient motion */
+.stApp::before { animation-duration: 40s !important; } .stApp::after { animation-duration: 52s !important; }
+.hero::after { animation-duration: 24s !important; }
+.card::before, .stat::before { animation-duration: 13s !important; }
 </style>
 """
+_DG_JS = '(function(){try{\nvar P=window.parent||window,D=P.document;if(P.__dgInit){return;}P.__dgInit=1;\nvar d=D.createElement(\'div\');d.style.cssText=\'position:absolute;width:0;height:0;overflow:hidden\';\nd.innerHTML=\'<svg xmlns="http://www.w3.org/2000/svg" width="0" height="0"><filter id="dgLiquid" x="0" y="0" width="100%" height="100%" color-interpolation-filters="sRGB"><feTurbulence type="fractalNoise" baseFrequency="0.008 0.012" numOctaves="2" seed="3" result="n"><animate attributeName="baseFrequency" dur="18s" values="0.008 0.012;0.013 0.007;0.008 0.012" repeatCount="indefinite"/></feTurbulence><feDisplacementMap in="SourceGraphic" in2="n" scale="16" xChannelSelector="R" yChannelSelector="G"/></filter></svg>\';\nD.body.appendChild(d);D.body.classList.add(\'dg-liquid\');\nvar SEL=\'.card,.stat,.hero,.chip,[data-testid="stPlotlyChart"],[data-testid="stExpander"],[data-testid="stChatMessage"]\',cur=null,raf=0;\nfunction reset(e){if(e){e.style.removeProperty(\'--mx\');e.style.removeProperty(\'--my\');e.style.removeProperty(\'--rx\');e.style.removeProperty(\'--ry\');}}\nD.addEventListener(\'pointermove\',function(ev){var t=ev.target&&ev.target.closest?ev.target.closest(SEL):null;\nif(cur&&cur!==t){reset(cur);}cur=t;if(!t)return;var x=ev.clientX,y=ev.clientY;\nif(raf)return;raf=P.requestAnimationFrame(function(){raf=0;var r=t.getBoundingClientRect();var px=x-r.left,py=y-r.top;\nt.style.setProperty(\'--mx\',px+\'px\');t.style.setProperty(\'--my\',py+\'px\');\nif(t.classList.contains(\'stat\')||t.classList.contains(\'hero\')){var k=t.classList.contains(\'hero\')?3:6;\nt.style.setProperty(\'--rx\',(((px/r.width)-.5)*k).toFixed(2)+\'deg\');t.style.setProperty(\'--ry\',((.5-(py/r.height))*k).toFixed(2)+\'deg\');}});},{passive:true});\nD.addEventListener(\'pointerleave\',function(){reset(cur);cur=null;},true);\n}catch(e){}})();\n'
 st.markdown(CSS, unsafe_allow_html=True)
+try:
+    import streamlit.components.v1 as _dgc
+    _dgc.html("<script>" + _DG_JS + "</script>", height=0)
+except Exception:
+    pass
 
 
 PLOT_CONFIG = {"displayModeBar": False, "scrollZoom": False, "doubleClick": False, "showTips": False}
