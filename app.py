@@ -443,6 +443,58 @@ div[role="radiogroup"] label, [data-testid="stRadioOption"] { background: rgba(2
 .page-title { color: #FFFFFF !important; text-shadow: 0 2px 30px rgba(0,0,0,.5); } .brand, .sb-h { color: #FFFFFF !important; }
 .sb-h { color: #8FE9C4 !important; border-bottom-color: rgba(255,255,255,.12) !important; }
 .sec { color: #FFFFFF !important; }
+
+/* ===== v2: near-transparent liquid glass + fluid motion ===== */
+:root { --gfill: rgba(255,255,255,.022); --spring: cubic-bezier(.34,1.45,.64,1); --flow: cubic-bezier(.45,.05,.25,1);
+  --grim: inset 0 1px 0 rgba(255,255,255,.42), inset 1px 0 0 rgba(255,255,255,.16), inset 0 -1px 0 rgba(255,255,255,.07), inset -1px 0 0 rgba(255,255,255,.06), inset 0 0 22px rgba(255,255,255,.035); }
+/* living light behind the glass */
+.stApp::before { background: radial-gradient(28% 26% at 16% 24%, rgba(40,235,165,.62), transparent 68%), radial-gradient(26% 24% at 84% 16%, rgba(70,130,255,.55), transparent 68%), radial-gradient(30% 28% at 68% 84%, rgba(255,170,60,.42), transparent 68%);
+  animation: dgFlowA 22s var(--flow) infinite alternate !important; }
+.stApp::after { background: radial-gradient(26% 24% at 28% 78%, rgba(0,210,230,.46), transparent 68%), radial-gradient(24% 22% at 92% 56%, rgba(170,95,255,.44), transparent 68%), radial-gradient(22% 20% at 50% 8%, rgba(255,90,160,.26), transparent 68%);
+  animation: dgFlowB 30s var(--flow) infinite alternate !important; }
+@keyframes dgFlowA { 0% { transform: translate3d(-6%,-4%,0) rotate(0deg) scale(1); } 50% { transform: translate3d(5%,6%,0) rotate(14deg) scale(1.14); } 100% { transform: translate3d(-3%,9%,0) rotate(-8deg) scale(1.06); } }
+@keyframes dgFlowB { 0% { transform: translate3d(5%,5%,0) rotate(0deg) scale(1.08); } 50% { transform: translate3d(-7%,-3%,0) rotate(-16deg) scale(1); } 100% { transform: translate3d(6%,-8%,0) rotate(10deg) scale(1.16); } }
+
+/* transparent glass: low fill, strong blur + saturation so the moving light refracts through */
+.card, .stat, .chip, [data-testid="stPlotlyChart"], [data-testid="stExpander"], [data-testid="stChatMessage"], [data-testid="stAlert"] {
+  background: linear-gradient(145deg, rgba(255,255,255,.07), rgba(255,255,255,.012) 45%, rgba(255,255,255,.03)) !important;
+  -webkit-backdrop-filter: blur(20px) saturate(230%) brightness(1.18) contrast(1.04); backdrop-filter: blur(20px) saturate(230%) brightness(1.18) contrast(1.04);
+  border: 1px solid rgba(255,255,255,.09) !important; box-shadow: var(--grim), 0 18px 50px -26px rgba(0,0,0,.75) !important; }
+[data-baseweb="tab-list"] { background: rgba(255,255,255,.03) !important; -webkit-backdrop-filter: blur(20px) saturate(230%) brightness(1.15); backdrop-filter: blur(20px) saturate(230%) brightness(1.15); }
+[data-testid="stSidebar"] { background: rgba(6,12,10,.28) !important; -webkit-backdrop-filter: blur(26px) saturate(220%) brightness(1.1); backdrop-filter: blur(26px) saturate(220%) brightness(1.1); }
+[data-testid="stSidebar"] [data-baseweb="input"] > div, [data-testid="stSidebar"] [data-baseweb="select"] > div, [data-testid="stSidebar"] [data-baseweb="base-input"],
+[data-testid="stMain"] [data-baseweb="input"] > div, [data-testid="stMain"] [data-baseweb="select"] > div, [data-testid="stMain"] [data-baseweb="base-input"], [data-testid="stMain"] textarea { background: rgba(255,255,255,.035) !important; }
+.stButton button, .stDownloadButton button, div[role="radiogroup"] label, [data-testid="stRadioOption"] { background: rgba(255,255,255,.04) !important; -webkit-backdrop-filter: blur(14px) saturate(200%); backdrop-filter: blur(14px) saturate(200%); }
+[data-testid="stChatInput"], [data-testid="stChatInput"] > div { background: rgba(255,255,255,.035) !important; -webkit-backdrop-filter: blur(16px) saturate(200%); backdrop-filter: blur(16px) saturate(200%); }
+.hero { background: linear-gradient(135deg, rgba(62,224,165,.09), rgba(255,255,255,.015) 55%, rgba(90,150,255,.07)) !important; -webkit-backdrop-filter: blur(22px) saturate(230%) brightness(1.15); backdrop-filter: blur(22px) saturate(230%) brightness(1.15); isolation: isolate; }
+
+/* flowing specular sheen across every glass surface */
+.card::before, .stat::before { background: linear-gradient(115deg, rgba(255,255,255,0) 30%, rgba(255,255,255,.17) 46%, rgba(255,255,255,.04) 54%, rgba(255,255,255,0) 70%) !important;
+  background-size: 260% 100% !important; background-position: 120% 0 !important; opacity: 1 !important; animation: dgSheen 9s var(--flow) infinite; }
+.stat:nth-child(2)::before { animation-delay: -3s; } .stat:nth-child(3)::before { animation-delay: -6s; }
+.card:hover::before, .stat:hover::before { background-position: 120% 0 !important; animation-duration: 2.6s; }
+@keyframes dgSheen { 0% { background-position: 130% 0; } 55%, 100% { background-position: -40% 0; } }
+/* aurora drifting inside the hero glass */
+.hero::before { background: linear-gradient(120deg, rgba(255,255,255,.2), rgba(255,255,255,0) 30%) !important; }
+.hero::after { content: ""; position: absolute; inset: -30%; z-index: -1; pointer-events: none; opacity: .9;
+  background: radial-gradient(30% 40% at 25% 40%, rgba(62,224,165,.38), transparent 70%), radial-gradient(28% 38% at 75% 60%, rgba(90,150,255,.34), transparent 70%), radial-gradient(22% 30% at 55% 20%, rgba(255,200,87,.22), transparent 70%);
+  animation: dgAurora 16s var(--flow) infinite alternate; }
+@keyframes dgAurora { 0% { transform: translate3d(-8%,-4%,0) rotate(0) scale(1); } 100% { transform: translate3d(8%,5%,0) rotate(24deg) scale(1.15); } }
+
+/* fluid entrance, springy hover */
+.card, .stat, .chip, [data-testid="stPlotlyChart"], [data-testid="stExpander"], .hero { animation: dgIn .95s var(--spring) both !important; }
+@keyframes dgIn { 0% { opacity: 0; transform: translateY(26px) scale(.965); filter: blur(10px); } 60% { filter: blur(0); } 100% { opacity: 1; transform: none; filter: none; } }
+.stat:nth-child(2) { animation-delay: .08s !important; } .stat:nth-child(3) { animation-delay: .16s !important; }
+.stat, .card, .chip, .stButton button, .stDownloadButton button, div[role="radiogroup"] label { transition: transform .7s var(--spring), box-shadow .6s var(--flow), background .5s var(--flow), border-color .5s var(--flow) !important; }
+.stat:hover, .card:hover { transform: translateY(-5px) scale(1.012) !important; }
+.stButton button:hover, .stDownloadButton button:hover, div[role="radiogroup"] label:hover { transform: translateY(-2px) scale(1.03) !important; }
+.stButton button:active, div[role="radiogroup"] label:active { transform: scale(.96) !important; transition-duration: .15s !important; }
+button[data-baseweb="tab"] { transition: background .5s var(--flow), color .4s var(--flow), box-shadow .5s var(--flow) !important; }
+.rk-bar i { transform-origin: left; animation: dgBar 1.3s var(--spring) both; }
+@keyframes dgBar { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+.sec::before { animation: dgPulse 4s ease-in-out infinite; }
+@keyframes dgPulse { 0%,100% { box-shadow: 0 0 8px rgba(62,224,165,.45); } 50% { box-shadow: 0 0 18px rgba(255,200,87,.7); } }
+@media (prefers-reduced-motion: reduce) { .stApp::before, .stApp::after, .hero::after, .card::before, .stat::before, .card, .stat, .hero { animation: none !important; } }
 </style>
 """
 st.markdown(CSS, unsafe_allow_html=True)
